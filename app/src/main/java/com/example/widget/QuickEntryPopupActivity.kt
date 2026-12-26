@@ -97,20 +97,21 @@ import kotlinx.coroutines.launch
 class QuickEntryPopupActivity : ComponentActivity() {
     private var initialExpenseState by mutableStateOf(true)
     private var launchNonce by mutableStateOf(0)
+    private var popupDarkMode by mutableStateOf(false)
+    private var popupAccentKey by mutableStateOf("obsidian")
+    private var popupState by mutableStateOf<MoMoneyState?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         readLaunchArgs(intent)
-
-        val repo = MoMoneyRepository(this)
-        val darkMode = repo.loadDarkModePreference()
-        val currentState = repo.load(repo.loadActiveUid())
+        reloadPersistedState()
 
         setContent {
-            MoMoneyTheme(darkMode = darkMode) {
+            val loadedState = popupState ?: return@setContent
+            MoMoneyTheme(darkMode = popupDarkMode, accentKey = popupAccentKey) {
                 CompactQuickPopupOverlay(
-                    state = currentState,
+                    state = loadedState,
                     initialIsExpense = initialExpenseState,
                     launchNonce = launchNonce,
                     onFinished = { closeWithoutApp() },
@@ -126,6 +127,7 @@ class QuickEntryPopupActivity : ComponentActivity() {
                             sourceNote = "Registrado desde mini ventana rápida"
                         )
                         if (outcome != null) {
+                            popupState = outcome.updatedState
                             MoMoneyWidgetBridge.refreshAll(this, outcome.updatedState)
                             val sign = if (isExp) "−" else "+"
                             Toast.makeText(
@@ -148,7 +150,17 @@ class QuickEntryPopupActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readLaunchArgs(intent)
+        reloadPersistedState()
         launchNonce++
+    }
+
+    private fun reloadPersistedState() {
+        val repo = MoMoneyRepository(this)
+        val loaded = repo.load(repo.loadActiveUid())
+        MoMoneyCategories.syncCustom(loaded.customCategories)
+        popupDarkMode = repo.loadDarkModePreference()
+        popupAccentKey = loaded.userProfile.accentKey
+        popupState = loaded
     }
 
     private fun readLaunchArgs(intent: Intent?) {
@@ -196,13 +208,20 @@ private fun CompactQuickPopupOverlay(
         if (selectedCat !in cats) selectedCat = cats.first()
     }
 
-    var selectedMethod by remember(launchNonce) {
-        mutableStateOf(state.widgetMethod.ifBlank { "Yape" })
+    val debitLast4 = state.debitLast4.ifBlank { "4821" }
+    val defaultWallet = if (state.debitWallet == "plin") "Plin" else "Yape"
+    val rawMethod = state.widgetMethod.ifBlank { defaultWallet }
+    val initialMethod = if (rawMethod == "Débito") "Débito •• $debitLast4" else rawMethod
+
+    var selectedMethod by remember(launchNonce, state.debitWallet, debitLast4, state.widgetMethod) {
+        mutableStateOf(initialMethod)
     }
-    var selectedCardId by remember(launchNonce) {
+    var selectedCardId by remember(launchNonce, state.widgetMethod, state.creditCards) {
         mutableStateOf(
-            if (selectedMethod.startsWith("Crédito")) {
-                state.creditCards.firstOrNull { selectedMethod.contains(it.last4) }?.id
+            if (initialMethod.startsWith("Crédito") ||
+                (initialMethod.startsWith("Débito") && state.creditCards.any { it.cardType == "debit" && initialMethod.contains(it.last4) })
+            ) {
+                state.creditCards.firstOrNull { it.last4.isNotBlank() && initialMethod.contains(it.last4) }?.id
             } else null
         )
     }
@@ -464,12 +483,19 @@ private fun CompactQuickPopupOverlay(
 
                     // 4. Single-line horizontal Payment Method chips
                     val methods = buildList<Pair<String, String?>> {
-                        add("Yape" to null)
-                        add("Plin" to null)
+                        if (state.debitWallet == "plin") {
+                            add("Plin" to null)
+                            add("Yape" to null)
+                        } else {
+                            add("Yape" to null)
+                            add("Plin" to null)
+                        }
                         add("Efectivo" to null)
-                        add("Débito •• 4821" to null)
-                        if (isExpense) {
-                            state.creditCards.forEach { card ->
+                        add("Débito •• $debitLast4" to null)
+                        state.creditCards.forEach { card ->
+                            if (card.cardType == "debit") {
+                                add("Débito •• ${card.last4}" to card.id)
+                            } else if (isExpense) {
                                 add("Crédito •• ${card.last4}" to card.id)
                             }
                         }

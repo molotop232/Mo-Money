@@ -176,6 +176,7 @@ data class CreditCardDoc(
     val frozen: Boolean = false,
     val paletteKey: String = "indigo",
     val cardType: String = "credit",
+    val linkedWallet: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -196,7 +197,11 @@ data class CreditCardDoc(
         frozen = frozen,
         revealed = existingLocal?.revealed ?: false,
         paletteKey = paletteKey,
-        cardType = if (cardType == "debit") "debit" else existingLocal?.cardType ?: "credit"
+        cardType = if (cardType == "debit") "debit" else existingLocal?.cardType ?: "credit",
+        linkedWallet = when (linkedWallet) {
+            "yape", "plin" -> linkedWallet
+            else -> ""
+        }
     )
 }
 
@@ -480,10 +485,11 @@ object FirestoreMappers {
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
-    fun creditCardCreateMap(userId: String, c: CreditCardItem): Map<String, Any> {
+    fun creditCardUpdateFields(c: CreditCardItem): Map<String, Any> {
         val cleanLast4 = c.last4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+        val resolvedType = if (c.cardType == "debit") "debit" else "credit"
+        val resolvedWallet = if (resolvedType == "debit" && c.linkedWallet in listOf("yape", "plin")) c.linkedWallet else ""
         return hashMapOf(
-            "userId" to userId,
             "alias" to c.alias.trim().ifEmpty { "Tarjeta" }.take(80),
             "bank" to c.bank.trim().ifEmpty { "Banco" }.take(80),
             "network" to c.network.ifBlank { "Visa" }.take(30),
@@ -495,11 +501,17 @@ object FirestoreMappers {
             "dueDay" to c.dueDay.coerceIn(1, 31),
             "frozen" to c.frozen,
             "paletteKey" to c.paletteKey.ifBlank { "indigo" }.take(30),
-            "cardType" to if (c.cardType == "debit") "debit" else "credit",
-            "createdAt" to FieldValue.serverTimestamp(),
+            "cardType" to resolvedType,
+            "linkedWallet" to resolvedWallet,
             "updatedAt" to FieldValue.serverTimestamp()
         )
     }
+
+    fun creditCardCreateMap(userId: String, c: CreditCardItem): Map<String, Any> =
+        creditCardUpdateFields(c) + mapOf(
+            "userId" to userId,
+            "createdAt" to FieldValue.serverTimestamp()
+        )
 
     fun subscriptionUpdateFields(s: SubscriptionItem): Map<String, Any> = hashMapOf(
         "name" to s.name.trim().ifEmpty { "Suscripción" }.take(100),

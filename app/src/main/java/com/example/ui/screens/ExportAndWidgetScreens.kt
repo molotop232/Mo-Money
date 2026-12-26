@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -414,8 +416,20 @@ fun ExpandedWidgetCard(
     val sym = MoMoneyCalculations.currencySymbol(state)
     val cats = if (isExp) MoMoneyCategories.expenseKeys(state.customCategories) else MoMoneyCategories.incomeKeys(state.customCategories)
     val activeCat = if (cats.contains(state.widgetCategory)) state.widgetCategory else cats.first()
-    var amtText by remember(state.widgetAmount) {
-        mutableStateOf(if (state.widgetAmount == 0.0) "" else if (state.widgetAmount % 1.0 == 0.0) state.widgetAmount.toInt().toString() else state.widgetAmount.toString())
+    var amtText by remember {
+        mutableStateOf(
+            if (state.widgetAmount == 0.0) ""
+            else if (state.widgetAmount % 1.0 == 0.0) state.widgetAmount.toInt().toString()
+            else state.widgetAmount.toString()
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(state.widgetAmount) {
+        val currentParsed = amtText.replace(',', '.').toDoubleOrNull() ?: 0.0
+        if (kotlin.math.abs(currentParsed - state.widgetAmount) > 0.001) {
+            amtText = if (state.widgetAmount == 0.0) ""
+            else if (state.widgetAmount % 1.0 == 0.0) state.widgetAmount.toInt().toString()
+            else state.widgetAmount.toString()
+        }
     }
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -488,7 +502,12 @@ fun ExpandedWidgetCard(
                     value = amtText,
                     onValueChange = { v ->
                         amtText = v
-                        v.replace(',', '.').toDoubleOrNull()?.let { onAmountChange(it) }
+                        val parsed = v.replace(',', '.').toDoubleOrNull()
+                        if (parsed != null) {
+                            onAmountChange(parsed)
+                        } else if (v.isBlank()) {
+                            onAmountChange(0.0)
+                        }
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -554,18 +573,43 @@ fun ExpandedWidgetCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Payment Methods
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            listOf("Yape", "Plin", "Efectivo", "Débito", "Crédito").forEach { method ->
-                val act = state.widgetMethod == method
+        // Payment Methods (syncs dynamically with active wallet Plin/Yape, debit last4, and user cards)
+        val debitAccountLabel = "Débito •• ${state.debitLast4.ifBlank { "4821" }}"
+        val methodChoices = remember(state.debitWallet, state.debitLast4, state.creditCards) {
+            buildList {
+                if (state.debitWallet == "plin") {
+                    add("Plin" to "Plin")
+                    add("Yape" to "Yape")
+                } else {
+                    add("Yape" to "Yape")
+                    add("Plin" to "Plin")
+                }
+                add("Efectivo" to "Efectivo")
+                add("Débito ••${state.debitLast4.ifBlank { "4821" }}" to debitAccountLabel)
+                state.creditCards.forEach { card ->
+                    val prefix = if (card.cardType == "debit") "Déb" else "Créd"
+                    val stored = if (card.cardType == "debit") "Débito •• ${card.last4}" else "Crédito •• ${card.last4}"
+                    add("$prefix ••${card.last4}" to stored)
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            methodChoices.forEach { (pillLabel, methodValue) ->
+                val act = state.widgetMethod == methodValue ||
+                    (state.widgetMethod == "Débito" && methodValue == debitAccountLabel) ||
+                    (state.widgetMethod == "Crédito" && methodValue.startsWith("Crédito"))
                 LiquidGlassButton(
-                    onClick = { onMethodChange(method) },
+                    onClick = { onMethodChange(methodValue) },
                     style = if (act) GlassStyle.Obsidian else GlassStyle.Clear,
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        method,
+                        pillLabel,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (act) OnInk else InkSecondary,

@@ -3,7 +3,7 @@
   "versionCode": 7,
   "schemaVersion": 5,
   "buildDate": "2026-12-26",
-  "notes": "Categorías propias en Flujo/Widget/Presupuestos, alertas automáticas de pagos fijos, descuento real en S/ o $ cuando separas monedas y tarjeta de débito editable sin datos ficticios.",
+  "notes": "Categorías propias en Flujo/Widget/Presupuestos, alertas automáticas de pagos fijos, descuento real en S/ o $ al separar monedas, tarjeta de débito editable y temas oscuro y día con glassmorfismo optimizado.",
   "androidDownloadUrl": "https://raw.githubusercontent.com/molotop232/Mo-Money/main/public/Mo-Money-v1.5.0.apk",
   "pcCompanionVersion": "1.5.0"
 }

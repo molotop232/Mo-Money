@@ -12,12 +12,14 @@ import android.content.pm.PackageManager
 import android.app.StatusBarManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.service.quicksettings.TileService
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.MoMoneyCalculations
 import com.example.data.MoMoneyRepository
 import com.example.data.MoMoneyState
 
@@ -136,6 +138,19 @@ object MoMoneyWidgetBridge {
         }
     }
 
+    private fun resolveDisplayTags(context: Context, state: MoMoneyState?): Triple<String, String, String> {
+        val resolved = state ?: MoMoneyRepository(context).let { it.load(it.loadActiveUid()) }
+        val walletLabel = if (resolved.debitWallet == "plin") "Plin" else "Yape"
+        val rawMethod = resolved.widgetMethod.ifBlank { walletLabel }
+        val methodLabel = if (rawMethod == "Débito") {
+            "Débito •• ${resolved.debitLast4.ifBlank { "4821" }}"
+        } else {
+            rawMethod
+        }
+        val sym = MoMoneyCalculations.currencySymbol(resolved)
+        return Triple(walletLabel, methodLabel, sym)
+    }
+
     fun refreshAll(context: Context, state: MoMoneyState? = null) {
         val repo = MoMoneyRepository(context)
         val resolvedState = state ?: repo.load(repo.loadActiveUid())
@@ -145,33 +160,49 @@ object MoMoneyWidgetBridge {
         } else if (!repo.isNotifWidgetEnabled()) {
             cancelPersistentNotification(context)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                TileService.requestListeningState(
+                    context,
+                    ComponentName(context, MoMoneyQuickSettingsTileService::class.java)
+                )
+            } catch (_: Exception) {
+                // Safe ignore on unsupported launchers/OS states
+            }
+        }
     }
 
-    fun updateAllAppWidgets(context: Context, @Suppress("UNUSED_PARAMETER") state: MoMoneyState) {
+    fun updateAllAppWidgets(context: Context, state: MoMoneyState) {
         val manager = AppWidgetManager.getInstance(context)
         val compactIds = manager.getAppWidgetIds(ComponentName(context, MoMoneyCompactWidgetProvider::class.java))
         val wideIds = manager.getAppWidgetIds(ComponentName(context, MoMoneyWideWidgetProvider::class.java))
 
         if (compactIds.isNotEmpty()) {
-            val views = buildCompactRemoteViews(context)
+            val views = buildCompactRemoteViews(context, state)
             compactIds.forEach { manager.updateAppWidget(it, views) }
         }
         if (wideIds.isNotEmpty()) {
-            val views = buildWideRemoteViews(context)
+            val views = buildWideRemoteViews(context, state)
             wideIds.forEach { manager.updateAppWidget(it, views) }
         }
     }
 
-    fun buildCompactRemoteViews(context: Context, @Suppress("UNUSED_PARAMETER") state: MoMoneyState? = null): RemoteViews {
+    fun buildCompactRemoteViews(context: Context, state: MoMoneyState? = null): RemoteViews {
+        val (_, methodLabel, sym) = resolveDisplayTags(context, state)
         return RemoteViews(context.packageName, R.layout.widget_compact_layout).apply {
+            setTextViewText(R.id.widget_subtitle, "$methodLabel · $sym · Rápido")
             setOnClickPendingIntent(R.id.widget_root, openFloatingPopupPendingIntent(context, isExpense = true, reqCode = 101))
             setOnClickPendingIntent(R.id.widget_btn_expense, openFloatingPopupPendingIntent(context, isExpense = true, reqCode = 201))
             setOnClickPendingIntent(R.id.widget_btn_income, openFloatingPopupPendingIntent(context, isExpense = false, reqCode = 202))
         }
     }
 
-    fun buildWideRemoteViews(context: Context, @Suppress("UNUSED_PARAMETER") state: MoMoneyState? = null): RemoteViews {
+    fun buildWideRemoteViews(context: Context, state: MoMoneyState? = null): RemoteViews {
+        val (_, methodLabel, sym) = resolveDisplayTags(context, state)
         return RemoteViews(context.packageName, R.layout.widget_wide_layout).apply {
+            setTextViewText(R.id.widget_title, "Mo Money · $methodLabel")
+            setTextViewText(R.id.widget_subtitle, "$sym · Sin montos")
+            setTextViewText(R.id.widget_btn_quick, "⚡ Rápido")
             setOnClickPendingIntent(R.id.widget_root, openFloatingPopupPendingIntent(context, isExpense = true, reqCode = 102))
             setOnClickPendingIntent(R.id.widget_btn_expense, openFloatingPopupPendingIntent(context, isExpense = true, reqCode = 203))
             setOnClickPendingIntent(R.id.widget_btn_income, openFloatingPopupPendingIntent(context, isExpense = false, reqCode = 204))
@@ -185,12 +216,13 @@ object MoMoneyWidgetBridge {
      */
     fun showPersistentNotification(
         context: Context,
-        @Suppress("UNUSED_PARAMETER") state: MoMoneyState? = null,
+        state: MoMoneyState? = null,
         publicOnLockScreen: Boolean = true,
         feedbackLine: String? = null
     ): Boolean {
         if (!hasNotificationPermission(context)) return false
         ensureNotificationChannel(context)
+        val (_, methodLabel, sym) = resolveDisplayTags(context, state)
 
         val visibility = if (publicOnLockScreen) {
             NotificationCompat.VISIBILITY_PUBLIC
@@ -199,12 +231,12 @@ object MoMoneyWidgetBridge {
         }
 
         val expenseInput = RemoteInput.Builder(KEY_REMOTE_INPUT_EXPENSE)
-            .setLabel("Monto y concepto (ej. 15 Café)")
+            .setLabel("Monto ($sym) y nota (ej. 15 Café)")
             .setChoices(arrayOf("10 Café", "15 Pasaje", "25 Almuerzo"))
             .build()
 
         val incomeInput = RemoteInput.Builder(KEY_REMOTE_INPUT_INCOME)
-            .setLabel("Monto y concepto (ej. 200 Bono)")
+            .setLabel("Monto ($sym) y nota (ej. 200 Bono)")
             .setChoices(arrayOf("50 Extra", "100 Venta", "500 Pago"))
             .build()
 
@@ -226,11 +258,11 @@ object MoMoneyWidgetBridge {
             .setAllowGeneratedReplies(false)
             .build()
 
-        val contentText = feedbackLine ?: "Toca Gasto o Ingreso y escribe monto + nota aquí mismo"
+        val contentText = feedbackLine ?: "Por $methodLabel · Toca Gasto o Ingreso para registrar"
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_WIDGET)
             .setSmallIcon(R.drawable.ic_notif_momoney)
-            .setContentTitle("Mo Money · Registro rápido")
+            .setContentTitle("Mo Money · $methodLabel ($sym)")
             .setContentText(contentText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)

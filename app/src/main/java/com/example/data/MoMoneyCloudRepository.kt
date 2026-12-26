@@ -174,6 +174,35 @@ class MoMoneyCloudRepository(context: Context) {
         }
     }
 
+    suspend fun updateDebitCardFields(displayName: String, email: String, state: MoMoneyState): Result<Unit> {
+        val userId = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val path = "users/$userId"
+        return try {
+            val ref = firestore.document(path)
+            val snap = ref.get().await()
+            if (snap.exists()) {
+                val cleanLast4 = state.debitLast4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+                ref.update(
+                    mapOf(
+                        "debitWallet" to if (state.debitWallet == "plin") "plin" else "yape",
+                        "debitBank" to state.debitBank.trim().ifBlank { "Banco principal" }.take(60),
+                        "debitLast4" to cleanLast4,
+                        "debitExpiry" to state.debitExpiry.trim().take(8),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                Result.success(Unit)
+            } else {
+                upsertUserConfig(displayName, email, state)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, FirestoreOperationType.WRITE, path)
+            upsertUserConfig(displayName, email, state)
+        }
+    }
+
     suspend fun pushFullState(displayName: String, email: String, state: MoMoneyState): Result<Unit> {
         val userId = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val userPath = "users/$userId"
@@ -254,25 +283,7 @@ class MoMoneyCloudRepository(context: Context) {
                 targetCardIds.add(id)
                 val ref = firestore.document("$userPath/creditCards/$id")
                 if (existingCardIds.contains(id)) {
-                    val cleanLast4 = c.last4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
-                    batch.update(
-                        ref,
-                        mapOf(
-                            "alias" to c.alias.trim().ifEmpty { "Tarjeta" }.take(80),
-                            "bank" to c.bank.trim().ifEmpty { "Banco" }.take(80),
-                            "network" to c.network.ifBlank { "Visa" }.take(30),
-                            "last4" to cleanLast4,
-                            "expiry" to c.expiry.ifBlank { "12/30" }.take(10),
-                            "limit" to c.limit.coerceAtLeast(1.0),
-                            "balance" to c.balance.coerceAtLeast(0.0),
-                            "cutoffDay" to c.cutoffDay.coerceIn(1, 31),
-                            "dueDay" to c.dueDay.coerceIn(1, 31),
-                            "frozen" to c.frozen,
-                            "paletteKey" to c.paletteKey.ifBlank { "indigo" }.take(30),
-                            "cardType" to if (c.cardType == "debit") "debit" else "credit",
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
+                    batch.update(ref, FirestoreMappers.creditCardUpdateFields(c))
                 } else {
                     batch.set(ref, FirestoreMappers.creditCardCreateMap(userId, c))
                 }
@@ -432,24 +443,7 @@ class MoMoneyCloudRepository(context: Context) {
         return try {
             val ref = firestore.document(path)
             if (ref.get().await().exists()) {
-                val cleanLast4 = card.last4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
-                ref.update(
-                    mapOf(
-                        "alias" to card.alias.trim().ifEmpty { "Tarjeta" }.take(80),
-                        "bank" to card.bank.trim().ifEmpty { "Banco" }.take(80),
-                        "network" to card.network.ifBlank { "Visa" }.take(30),
-                        "last4" to cleanLast4,
-                        "expiry" to card.expiry.ifBlank { "12/30" }.take(10),
-                        "limit" to card.limit.coerceAtLeast(1.0),
-                        "balance" to card.balance.coerceAtLeast(0.0),
-                        "cutoffDay" to card.cutoffDay.coerceIn(1, 31),
-                        "dueDay" to card.dueDay.coerceIn(1, 31),
-                        "frozen" to card.frozen,
-                        "paletteKey" to card.paletteKey.ifBlank { "indigo" }.take(30),
-                        "cardType" to if (card.cardType == "debit") "debit" else "credit",
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                ref.update(FirestoreMappers.creditCardUpdateFields(card)).await()
             } else {
                 ref.set(FirestoreMappers.creditCardCreateMap(userId, card)).await()
             }

@@ -8,6 +8,8 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.example.R
+import com.example.data.MoMoneyCalculations
+import com.example.data.MoMoneyRepository
 
 /**
  * Android Quick Settings Control Panel Tile ("Panel de control superior").
@@ -16,6 +18,16 @@ import com.example.R
  */
 class MoMoneyQuickSettingsTileService : TileService() {
 
+    private fun resolveSubtitle(): String {
+        val repo = MoMoneyRepository(this)
+        val st = repo.load(repo.loadActiveUid())
+        val wallet = if (st.debitWallet == "plin") "Plin" else "Yape"
+        val rawMethod = st.widgetMethod.ifBlank { wallet }
+        val method = if (rawMethod == "Débito") "Débito •• ${st.debitLast4.ifBlank { "4821" }}" else rawMethod
+        val sym = MoMoneyCalculations.currencySymbol(st)
+        return "$method ($sym) · Gasto / Ingreso"
+    }
+
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
@@ -23,7 +35,7 @@ class MoMoneyQuickSettingsTileService : TileService() {
             label = getString(R.string.qs_tile_label)
             icon = Icon.createWithResource(this@MoMoneyQuickSettingsTileService, R.drawable.ic_qs_momoney)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = "Gasto / Ingreso"
+                subtitle = resolveSubtitle()
             }
             updateTile()
         }
@@ -35,7 +47,7 @@ class MoMoneyQuickSettingsTileService : TileService() {
             state = Tile.STATE_ACTIVE
             label = getString(R.string.qs_tile_label)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = "Gasto / Ingreso"
+                subtitle = resolveSubtitle()
             }
             updateTile()
         }

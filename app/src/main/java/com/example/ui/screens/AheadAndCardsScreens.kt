@@ -718,14 +718,31 @@ fun CardsScreen(
                             Text(cc.bank.uppercase(), fontSize = 10.sp, color = Color.White.copy(alpha = 0.7f))
                             Text(cc.alias, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
-                        Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
-                            Text(
-                                if (cc.frozen) "Congelada" else "${if (cc.cardType == "debit") "Débito" else "Crédito"} · ${cc.network}",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (cc.cardType == "debit" && (cc.linkedWallet == "yape" || cc.linkedWallet == "plin")) {
+                                val isPlinLinked = cc.linkedWallet == "plin"
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isPlinLinked) Color(0xFF007FC6) else Color(0xFF742284)
+                                ) {
+                                    Text(
+                                        if (isPlinLinked) "PLIN" else "YAPE",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
+                                Text(
+                                    if (cc.frozen) "Congelada" else "${if (cc.cardType == "debit") "Débito" else "Crédito"} · ${cc.network}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                     Text(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,20 +131,33 @@ fun MoMoneySheetHost(
         return
     }
 
+    val isCompactTxSheet = sheet is ActiveSheet.QuickAddTransaction || sheet is ActiveSheet.EditTransaction
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = { vm.closeSheet() },
         sheetState = sheetState,
         containerColor = SheetBg,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(
+                        top = if (isCompactTxSheet) 8.dp else 12.dp,
+                        bottom = if (isCompactTxSheet) 4.dp else 8.dp
+                    )
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(InkSecondary.copy(alpha = 0.28f))
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = if (isCompactTxSheet) 18.dp else 20.dp)
+                .padding(bottom = if (isCompactTxSheet) 14.dp else 28.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactTxSheet) 7.dp else 12.dp)
         ) {
             when (sheet) {
                 is ActiveSheet.QuickAddTransaction -> AddEditTransactionSheet(
@@ -215,20 +232,44 @@ private fun SheetInputField(
     modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
     prefix: String? = null,
-    bigText: Boolean = false
+    bigText: Boolean = false,
+    compact: Boolean = false
 ) {
+    val verticalPad = when {
+        compact && bigText -> 9.dp
+        compact -> 9.dp
+        bigText -> 12.dp
+        else -> 11.dp
+    }
+    val textSp = when {
+        compact && bigText -> 19.sp
+        bigText -> 22.sp
+        compact -> 13.5.sp
+        else -> 14.sp
+    }
+    val placeholderSp = when {
+        compact && bigText -> 18.sp
+        bigText -> 20.sp
+        compact -> 12.5.sp
+        else -> 13.5.sp
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(SurfaceChip)
-            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = if (bigText) 12.dp else 11.dp),
+            .border(1.dp, GlassBorder, RoundedCornerShape(15.dp))
+            .padding(horizontal = 13.dp, vertical = verticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (prefix != null) {
-            Text(prefix, fontSize = if (bigText) 20.sp else 14.sp, fontWeight = FontWeight.Bold, color = InkSecondary)
-            Spacer(Modifier.width(8.dp))
+            Text(
+                prefix,
+                fontSize = if (bigText) 18.sp else 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = InkSecondary
+            )
+            Spacer(Modifier.width(7.dp))
         }
         BasicTextField(
             value = value,
@@ -237,13 +278,19 @@ private fun SheetInputField(
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             textStyle = TextStyle(
                 color = InkPrimary,
-                fontSize = if (bigText) 22.sp else 14.sp,
+                fontSize = textSp,
                 fontWeight = if (bigText) FontWeight.Bold else FontWeight.Medium
             ),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
-                    Text(placeholder, color = InkSecondary.copy(alpha = 0.65f), fontSize = if (bigText) 20.sp else 13.5.sp)
+                    Text(
+                        placeholder,
+                        color = InkSecondary.copy(alpha = 0.65f),
+                        fontSize = placeholderSp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 inner()
             }
@@ -255,6 +302,7 @@ private fun SheetInputField(
 private fun PrimarySheetButton(
     text: String,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -271,7 +319,7 @@ private fun PrimarySheetButton(
             color = OnInk,
             fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(vertical = 14.dp),
+            modifier = Modifier.padding(vertical = if (compact) 12.dp else 14.dp),
             textAlign = TextAlign.Center
         )
     }
@@ -386,9 +434,10 @@ private fun AddEditTransactionSheet(
         dateStr = draft.dateISO
         selectedCat = draft.categoryId
         account = draft.accountHint
-        selectedCardId = if (draft.accountHint.startsWith("Crédito")) {
-            state.creditCards.firstOrNull { draft.accountHint.contains(it.last4) }?.id
-                ?: state.creditCards.firstOrNull()?.id
+        selectedCardId = state.creditCards.firstOrNull {
+            it.last4.isNotBlank() && draft.accountHint.contains(it.last4)
+        }?.id ?: if (draft.accountHint.startsWith("Crédito")) {
+            state.creditCards.firstOrNull { it.cardType != "debit" }?.id ?: state.creditCards.firstOrNull()?.id
         } else null
         if (draft.notes.isNotBlank()) {
             notesStr = draft.notes
@@ -403,7 +452,7 @@ private fun AddEditTransactionSheet(
     ) {
         Text(
             text = if (existing != null) "Editar movimiento" else "Registrar movimiento",
-            fontSize = 19.sp,
+            fontSize = 17.5.sp,
             fontWeight = FontWeight.Bold,
             color = InkPrimary
         )
@@ -416,7 +465,7 @@ private fun AddEditTransactionSheet(
                 modifier = Modifier.minimumInteractiveComponentSize().testTag("tx_switch_transfer_btn")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -428,7 +477,7 @@ private fun AddEditTransactionSheet(
     }
 
     if (!isTransfer) {
-        Row(modifier = Modifier.fillMaxWidth().clip(CircleShape).background(TrackBg).padding(4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().clip(CircleShape).background(TrackBg).padding(3.dp)) {
             listOf(true to "Gasto", false to "Ingreso").forEach { (exp, lbl) ->
                 val act = isExpense == exp
                 Box(
@@ -437,10 +486,10 @@ private fun AddEditTransactionSheet(
                         .clip(CircleShape)
                         .background(if (act) SurfaceChip else Color.Transparent)
                         .clickable { isExpense = exp }
-                        .padding(vertical = 9.dp),
+                        .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(lbl, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (act) InkPrimary else InkSecondary)
+                    Text(lbl, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (act) InkPrimary else InkSecondary)
                 }
             }
         }
@@ -450,34 +499,42 @@ private fun AddEditTransactionSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(SurfaceChip)
-                .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(15.dp))
-                Text("Autocompletar con IA (Boleta o Voz)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(start = 2.dp, end = 2.dp)
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(14.dp))
+                    Text("IA", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                }
                 Surface(
                     onClick = {
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = TrackBg,
                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("ai_scan_gallery_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Elegir boleta", tint = InkPrimary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Outlined.PhotoLibrary, contentDescription = "Elegir boleta", tint = InkPrimary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
                         Text("Boleta", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
                     }
                 }
@@ -489,17 +546,17 @@ private fun AddEditTransactionSheet(
                         pendingCameraUri = uri
                         takePictureLauncher.launch(uri)
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = TrackBg,
                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("ai_scan_camera_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.CameraAlt, contentDescription = "Tomar foto de boleta", tint = InkPrimary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Outlined.CameraAlt, contentDescription = "Tomar foto de boleta", tint = InkPrimary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
                         Text("Cámara", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, maxLines = 1)
                     }
                 }
@@ -516,30 +573,34 @@ private fun AddEditTransactionSheet(
                             showVoiceManualDialog = true
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                     color = InkPrimary,
                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("ai_voice_dictate_btn")
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.Mic, contentDescription = "Dictar movimiento", tint = OnInk, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Outlined.Mic, contentDescription = "Dictar movimiento", tint = OnInk, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
                         Text("Dictar", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = OnInk, maxLines = 1)
                     }
                 }
             }
             when (val st = aiParseState) {
                 is AiParseUiState.Loading -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = InkPrimary)
-                        Text(st.label, fontSize = 11.5.sp, color = InkSecondary, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = InkPrimary)
+                        Text(st.label, fontSize = 11.sp, color = InkSecondary, fontWeight = FontWeight.Medium)
                     }
                 }
                 is AiParseUiState.Error -> {
-                    Text(st.message, fontSize = 11.5.sp, color = AlertRed, fontWeight = FontWeight.Medium)
+                    Text(st.message, fontSize = 11.sp, color = AlertRed, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                 }
                 AiParseUiState.Idle -> Unit
             }
@@ -583,26 +644,56 @@ private fun AddEditTransactionSheet(
         )
     }
 
-    SheetInputField(amountStr, { amountStr = it }, "0.00", prefix = sym, keyboardType = KeyboardType.Decimal, bigText = true)
-    SheetInputField(nameStr, { nameStr = it }, "Concepto (ej. Almuerzo, Café, Salario)")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SheetInputField(dateStr, { dateStr = it }, "YYYY-MM-DD", modifier = Modifier.weight(1.3f))
+    SheetInputField(
+        value = amountStr,
+        onValueChange = { amountStr = it },
+        placeholder = "0.00",
+        prefix = sym,
+        keyboardType = KeyboardType.Decimal,
+        bigText = true,
+        compact = true
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        SheetInputField(
+            value = nameStr,
+            onValueChange = { nameStr = it },
+            placeholder = "Concepto (ej. Almuerzo)",
+            modifier = Modifier.weight(1.25f),
+            compact = true
+        )
+        SheetInputField(
+            value = notesStr,
+            onValueChange = { notesStr = it },
+            placeholder = "Nota (opc.)",
+            modifier = Modifier.weight(0.95f),
+            compact = true
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        SheetInputField(
+            value = dateStr,
+            onValueChange = { dateStr = it },
+            placeholder = "YYYY-MM-DD",
+            modifier = Modifier.weight(1.35f),
+            compact = true
+        )
         Surface(
             onClick = { showTimePicker = true },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(15.dp),
             color = SurfaceChip,
             border = BorderStroke(1.dp, GlassBorder),
             modifier = Modifier
-                .weight(0.9f)
+                .weight(0.85f)
                 .minimumInteractiveComponentSize()
                 .testTag("tx_time_picker_button")
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Hora", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-                Text(timeStr, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                Text("Hora ", fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = InkSecondary)
+                Text(timeStr, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
             }
         }
     }
@@ -636,66 +727,87 @@ private fun AddEditTransactionSheet(
             }
         )
     }
-    SheetInputField(notesStr, { notesStr = it }, "Notas (opcional)")
 
     if (!isTransfer) {
-        Text("Categoría", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            cats.chunked(3).forEach { rowCats ->
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rowCats.forEach { cid ->
-                        val cat = MoMoneyCategories.get(cid)
-                        val act = cid == selectedCat
-                        Surface(
-                            onClick = { selectedCat = cid },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (act) cat.color else SurfaceChip,
-                            border = if (act) null else BorderStroke(1.dp, GlassBorder),
-                            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("tx_cat_$cid")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(categoryIconVector(cat.iconName), null, tint = if (act) Color.White else InkPrimary, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(cat.shortLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (act) Color.White else InkPrimary, maxLines = 1)
-                            }
-                        }
-                    }
-                    repeat(3 - rowCats.size) {
-                        Spacer(Modifier.weight(1f))
+        val catListState = rememberLazyListState()
+        LaunchedEffect(selectedCat, cats) {
+            val idx = cats.indexOf(selectedCat)
+            if (idx >= 0) {
+                catListState.animateScrollToItem(idx)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Categoría", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+            Text("Desliza →", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = InkSecondary.copy(alpha = 0.72f))
+        }
+        LazyRow(
+            state = catListState,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(horizontal = 1.dp)
+        ) {
+            items(cats, key = { it }) { cid ->
+                val cat = MoMoneyCategories.get(cid)
+                val act = cid == selectedCat
+                Surface(
+                    onClick = { selectedCat = cid },
+                    shape = RoundedCornerShape(13.dp),
+                    color = if (act) cat.color else SurfaceChip,
+                    border = if (act) null else BorderStroke(1.dp, GlassBorder),
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("tx_cat_$cid")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 11.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(categoryIconVector(cat.iconName), null, tint = if (act) Color.White else InkPrimary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(cat.shortLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (act) Color.White else InkPrimary, maxLines = 1)
                     }
                 }
             }
         }
     }
 
-    Text("Método / Cuenta", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        methodOptions.chunked(4).forEach { rowMethods ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowMethods.forEach { (shortLbl, fullAccount, cardId) ->
-                    val act = if (cardId != null) selectedCardId == cardId || account == fullAccount else selectedCardId == null && account == fullAccount
-                    Surface(
-                        onClick = {
-                            account = fullAccount
-                            selectedCardId = cardId
-                        },
-                        shape = CircleShape,
-                        color = if (act) InkPrimary else SurfaceChip,
-                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
-                    ) {
-                        Text(shortLbl, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (act) OnInk else InkSecondary, modifier = Modifier.padding(vertical = 8.dp), textAlign = TextAlign.Center, maxLines = 1)
-                    }
-                }
+    Text("Método / Cuenta", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        contentPadding = PaddingValues(horizontal = 1.dp)
+    ) {
+        items(methodOptions, key = { "${it.second}_${it.third ?: "base"}" }) { (shortLbl, fullAccount, cardId) ->
+            val act = if (cardId != null) selectedCardId == cardId || account == fullAccount else selectedCardId == null && account == fullAccount
+            Surface(
+                onClick = {
+                    account = fullAccount
+                    selectedCardId = cardId
+                },
+                shape = CircleShape,
+                color = if (act) InkPrimary else SurfaceChip,
+                border = if (act) null else BorderStroke(1.dp, GlassBorder),
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Text(
+                    shortLbl,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (act) OnInk else InkSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
             }
         }
     }
 
     PrimarySheetButton(
-        if (existing != null) "Guardar cambios" else "Guardar ${if (isExpense) "gasto" else "ingreso"}"
+        text = if (existing != null) "Guardar cambios" else "Guardar ${if (isExpense) "gasto" else "ingreso"}",
+        compact = true
     ) {
         val dispAmt = amountStr.replace(',', '.').toDoubleOrNull() ?: 0.0
         if (existing != null) {
@@ -715,9 +827,9 @@ private fun AddEditTransactionSheet(
             Text(
                 "Eliminar movimiento",
                 color = AlertRed,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(vertical = 12.dp),
+                modifier = Modifier.padding(vertical = 10.dp),
                 textAlign = TextAlign.Center
             )
         }
@@ -820,7 +932,7 @@ private fun EditSingleBudgetSheet(state: MoMoneyState, key: String, vm: MoMoneyV
                 modifier = Modifier.weight(1f),
                 shape = CircleShape,
                 onClick = {
-                    val cur = limitStr.toDoubleOrNull() ?: initialDisp.toDouble()
+                    val cur = limitStr.replace(',', '.').toDoubleOrNull() ?: initialDisp.toDouble()
                     limitStr = max(10.0, cur + delta).roundToInt().toString()
                 }
             ) {
@@ -829,7 +941,7 @@ private fun EditSingleBudgetSheet(state: MoMoneyState, key: String, vm: MoMoneyV
         }
     }
     PrimarySheetButton("Guardar límite") {
-        vm.updateBudgetLimit(key, limitStr.toDoubleOrNull() ?: initialDisp.toDouble())
+        vm.updateBudgetLimit(key, limitStr.replace(',', '.').toDoubleOrNull() ?: initialDisp.toDouble())
     }
 }
 
@@ -839,7 +951,7 @@ private fun EditAllBudgetsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     val expenseKeys = remember(state.customCategories) {
         MoMoneyCategories.expenseKeys(state.customCategories)
     }
-    val values = remember(expenseKeys) {
+    val values = remember(expenseKeys, state.currency, state.exchangeRate) {
         mutableStateMapOf<String, String>().apply {
             expenseKeys.forEach { k ->
                 put(k, MoMoneyCalculations.toDisplayAmount(state, state.budgetLimits[k] ?: 100.0).roundToInt().toString())
@@ -879,7 +991,7 @@ private fun EditAllBudgetsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
                     value = values[k].orEmpty(),
                     onValueChange = { values[k] = it },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     textStyle = TextStyle(color = InkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End),
                     modifier = Modifier.weight(1f)
                 )
@@ -1340,8 +1452,10 @@ private fun AddCreditCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     var alias by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf("Banco Personal") }
     var last4 by remember { mutableStateOf("") }
+    var expiry by remember { mutableStateOf("08/30") }
     var limit by remember { mutableStateOf("") }
     var balance by remember { mutableStateOf("0") }
+    var linkedWallet by remember { mutableStateOf("") }
 
     Text("Añadir tarjeta", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
     Row(modifier = Modifier.fillMaxWidth().clip(CircleShape).background(TrackBg).padding(4.dp)) {
@@ -1350,11 +1464,10 @@ private fun AddCreditCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-                    .then(
-                        if (sel) Modifier.background(InkPrimary)
-                        else Modifier.clickable { cardType = typeKey }
-                    )
+                    .background(if (sel) InkPrimary else Color.Transparent)
+                    .clickable { cardType = typeKey }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1370,20 +1483,56 @@ private fun AddCreditCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     SheetInputField(alias, { alias = it }, "Alias (ej. Oro, Signature, Nómina)")
     SheetInputField(bank, { bank = it }, "Banco")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetInputField(last4, { last4 = it.take(4) }, "Últimos 4", Modifier.weight(1f), KeyboardType.Number)
+        SheetInputField(last4, { last4 = it.filter { ch -> ch.isDigit() }.take(4) }, "Últimos 4", Modifier.weight(1f), KeyboardType.Number)
         SheetInputField(limit, { limit = it }, if (cardType == "debit") "Saldo ($sym)" else "Límite ($sym)", Modifier.weight(1f), KeyboardType.Decimal)
     }
+    SheetInputField(expiry, { expiry = it.take(8) }, "Vence (MM/AA)")
     if (cardType == "credit") {
         SheetInputField(balance, { balance = it }, "Saldo usado ($sym opc.)", keyboardType = KeyboardType.Decimal)
+    } else {
+        Text("Billetera vinculada (opcional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(CircleShape).background(TrackBg).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("" to "Ninguna", "yape" to "Yape", "plin" to "Plin").forEach { (key, label) ->
+                val sel = linkedWallet == key
+                val bgColor = when {
+                    !sel -> Color.Transparent
+                    key == "plin" -> Color(0xFF007FC6)
+                    key == "yape" -> Color(0xFF742284)
+                    else -> InkPrimary
+                }
+                val fgColor = when {
+                    !sel -> InkSecondary
+                    key.isEmpty() -> OnInk
+                    else -> Color.White
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .background(bgColor)
+                        .clickable { linkedWallet = key }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fgColor)
+                }
+            }
+        }
     }
     PrimarySheetButton("Agregar tarjeta") {
         vm.addCreditCard(
             alias = alias,
             bank = bank,
             last4 = last4,
-            limitDisplay = limit.toDoubleOrNull() ?: 3000.0,
-            balanceDisplay = balance.toDoubleOrNull() ?: 0.0,
-            cardType = cardType
+            limitDisplay = limit.replace(',', '.').toDoubleOrNull() ?: 3000.0,
+            balanceDisplay = balance.replace(',', '.').toDoubleOrNull() ?: 0.0,
+            cardType = cardType,
+            expiry = expiry,
+            linkedWallet = linkedWallet
         )
     }
 }
@@ -1396,6 +1545,8 @@ private fun EditCreditCardSheet(state: MoMoneyState, cardId: String, vm: MoMoney
     var alias by remember(card.id) { mutableStateOf(card.alias) }
     var bank by remember(card.id) { mutableStateOf(card.bank) }
     var last4 by remember(card.id) { mutableStateOf(card.last4) }
+    var expiry by remember(card.id) { mutableStateOf(card.expiry) }
+    var linkedWallet by remember(card.id) { mutableStateOf(card.linkedWallet) }
     var limitStr by remember(card.id, state.currency, state.exchangeRate) {
         mutableStateOf(String.format(Locale.US, "%.2f", MoMoneyCalculations.toDisplayAmount(state, card.limit)))
     }
@@ -1416,11 +1567,10 @@ private fun EditCreditCardSheet(state: MoMoneyState, cardId: String, vm: MoMoney
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-                    .then(
-                        if (sel) Modifier.background(InkPrimary)
-                        else Modifier.clickable { cardType = typeKey }
-                    )
+                    .background(if (sel) InkPrimary else Color.Transparent)
+                    .clickable { cardType = typeKey }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1453,6 +1603,7 @@ private fun EditCreditCardSheet(state: MoMoneyState, cardId: String, vm: MoMoney
             prefix = sym
         )
     }
+    SheetInputField(expiry, { expiry = it.take(8) }, "Vence (MM/AA)")
     if (cardType == "credit") {
         SheetInputField(
             value = balanceStr,
@@ -1477,6 +1628,39 @@ private fun EditCreditCardSheet(state: MoMoneyState, cardId: String, vm: MoMoney
                 modifier = Modifier.weight(1f).testTag("edit_card_due_input"),
                 keyboardType = KeyboardType.Number
             )
+        }
+    } else {
+        Text("Billetera vinculada", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(CircleShape).background(TrackBg).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("" to "Ninguna", "yape" to "Yape", "plin" to "Plin").forEach { (key, label) ->
+                val sel = linkedWallet == key
+                val bgColor = when {
+                    !sel -> Color.Transparent
+                    key == "plin" -> Color(0xFF007FC6)
+                    key == "yape" -> Color(0xFF742284)
+                    else -> InkPrimary
+                }
+                val fgColor = when {
+                    !sel -> InkSecondary
+                    key.isEmpty() -> OnInk
+                    else -> Color.White
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .background(bgColor)
+                        .clickable { linkedWallet = key }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fgColor)
+                }
+            }
         }
     }
 
@@ -1518,7 +1702,7 @@ private fun EditCreditCardSheet(state: MoMoneyState, cardId: String, vm: MoMoney
             ?: MoMoneyCalculations.toDisplayAmount(state, card.balance)
         val cut = cutoffStr.toIntOrNull() ?: card.cutoffDay
         val due = dueStr.toIntOrNull() ?: card.dueDay
-        vm.editCreditCard(card.id, alias, bank, last4, lim, bal, cut, due, paletteKey, cardType)
+        vm.editCreditCard(card.id, alias, bank, last4, lim, bal, cut, due, paletteKey, cardType, expiry, linkedWallet)
     }
 
     Surface(
@@ -1557,7 +1741,14 @@ private fun AddGoalSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     }
     SheetInputField(note, { note = it }, "Nota o fecha (ej. Dic 2027)")
     PrimarySheetButton("Guardar meta") {
-        vm.addGoal(name, target.toDoubleOrNull() ?: 1000.0, initial.toDoubleOrNull() ?: 0.0, note, "plane", 0xFF2563EBL)
+        vm.addGoal(
+            name,
+            target.replace(',', '.').toDoubleOrNull() ?: 1000.0,
+            initial.replace(',', '.').toDoubleOrNull() ?: 0.0,
+            note,
+            "plane",
+            0xFF2563EBL
+        )
     }
 }
 
@@ -1566,8 +1757,12 @@ private fun EditGoalSheet(state: MoMoneyState, goalId: String, vm: MoMoneyViewMo
     val goal = state.goals.firstOrNull { it.id == goalId } ?: return
     val sym = MoMoneyCalculations.currencySymbol(state)
     var name by remember(goal.id) { mutableStateOf(goal.name) }
-    var currentStr by remember(goal.id, goal.current, state.currency, state.exchangeRate) {
+    var currentStr by remember(goal.id, state.currency, state.exchangeRate) {
         mutableStateOf(String.format(Locale.US, "%.2f", MoMoneyCalculations.toDisplayAmount(state, goal.current)))
+    }
+    LaunchedEffect(goal.current) {
+        val displayed = String.format(Locale.US, "%.2f", MoMoneyCalculations.toDisplayAmount(state, goal.current))
+        if (currentStr != displayed) currentStr = displayed
     }
     var targetStr by remember(goal.id, state.currency, state.exchangeRate) {
         mutableStateOf(String.format(Locale.US, "%.2f", MoMoneyCalculations.toDisplayAmount(state, goal.target)))
@@ -1889,7 +2084,15 @@ private fun AddLoanSheet(state: MoMoneyState, defaultDueDate: String, vm: MoMone
 
     SheetInputField(note, { note = it }, "Nota o motivo (opcional)")
     PrimarySheetButton("Guardar préstamo") {
-        vm.addLoan(type, person, amount.toDoubleOrNull() ?: 0.0, paid.toDoubleOrNull() ?: 0.0, dueDate, note, personAvatar)
+        vm.addLoan(
+            type,
+            person,
+            amount.replace(',', '.').toDoubleOrNull() ?: 0.0,
+            paid.replace(',', '.').toDoubleOrNull() ?: 0.0,
+            dueDate,
+            note,
+            personAvatar
+        )
     }
 }
 
@@ -1922,10 +2125,10 @@ private fun PayLoanSheet(state: MoMoneyState, loanId: String, vm: MoMoneyViewMod
 
 @Composable
 private fun EditDebitCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
-    var bank by remember(state.debitBank) { mutableStateOf(state.debitBank) }
-    var last4 by remember(state.debitLast4) { mutableStateOf(state.debitLast4) }
-    var expiry by remember(state.debitExpiry) { mutableStateOf(state.debitExpiry) }
-    var wallet by remember(state.debitWallet) { mutableStateOf(state.debitWallet) }
+    var bank by remember { mutableStateOf(state.debitBank) }
+    var last4 by remember { mutableStateOf(state.debitLast4) }
+    var expiry by remember { mutableStateOf(state.debitExpiry) }
+    var wallet by remember { mutableStateOf(if (state.debitWallet == "plin") "plin" else "yape") }
 
     Text("Editar tarjeta de débito", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
     Text(
@@ -1953,6 +2156,14 @@ private fun EditDebitCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
             onValueChange = { expiry = it.take(8) },
             placeholder = "Vence (MM/AA)",
             modifier = Modifier.weight(1f).testTag("edit_debit_expiry_input")
+        )
+    }
+    if (last4.isNotEmpty() && last4.length < 4) {
+        Text(
+            "Ingresa los 4 dígitos completos (${last4.length}/4).",
+            fontSize = 11.sp,
+            color = AlertRed,
+            fontWeight = FontWeight.Medium
         )
     }
 

@@ -177,7 +177,7 @@ service cloud.firestore {
     function isValidCreditCard(data, userId) {
       return data.keys().hasOnly([
         'userId', 'alias', 'bank', 'network', 'last4', 'expiry',
-        'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType',
+        'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType', 'linkedWallet',
         'createdAt', 'updatedAt'
       ])
       && data.userId == userId
@@ -193,6 +193,7 @@ service cloud.firestore {
       && data.frozen is bool
       && isNonEmptyString(data.paletteKey, 30)
       && (!('cardType' in data) || (data.cardType == 'credit' || data.cardType == 'debit'))
+      && (!('linkedWallet' in data) || (data.linkedWallet == '' || data.linkedWallet == 'yape' || data.linkedWallet == 'plin'))
       && isValidTimestamp(data.createdAt)
       && isValidTimestamp(data.updatedAt);
     }
@@ -296,7 +297,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'alias', 'bank', 'network', 'last4', 'expiry',
-            'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType', 'updatedAt'
+            'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType', 'linkedWallet', 'updatedAt'
           ])
           && isValidCreditCard(incoming(), userId);
         allow delete: if isOwner(userId);

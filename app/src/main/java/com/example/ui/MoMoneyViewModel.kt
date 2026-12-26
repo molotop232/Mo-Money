@@ -186,12 +186,28 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
     private var toastJob: Job? = null
     private var persistJob: Job? = null
+    private var configSyncJob: Job? = null
     private var activeSyncUid: String? = null
     private val syncJobs = mutableListOf<Job>()
     private var authListener: FirebaseAuth.AuthStateListener? = null
     private var autoSignInAttempted = false
     private var lastExternalRevision: Long = repository.getExternalRevision()
     private var pendingLaunchScreen: AppScreen? = null
+
+    private data class PendingDebitOverride(
+        val bank: String,
+        val last4: String,
+        val expiry: String,
+        val wallet: String,
+        val frozen: Boolean,
+        val createdAtMs: Long
+    )
+
+    @Volatile
+    private var pendingDebitOverride: PendingDebitOverride? = null
+
+    @Volatile
+    private var configWriteHoldUntilMs: Long = 0L
 
     init {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -259,6 +275,10 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
     private fun detachCloudListeners() {
         activeSyncUid = null
+        configSyncJob?.cancel()
+        configSyncJob = null
+        configWriteHoldUntilMs = 0L
+        pendingDebitOverride = null
         syncJobs.forEach { it.cancel() }
         syncJobs.clear()
     }
@@ -295,6 +315,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 pendingLaunchScreen = null
                 loaded.copy(screen = target.name)
             } ?: loaded
+            MoMoneyCategories.syncCustom(cached.customCategories)
             _state.value = cached
             lastExternalRevision = loadedPair.second
             viewModelScope.launch(Dispatchers.IO) {
@@ -345,7 +366,38 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         syncJobs += viewModelScope.launch {
             cloudRepo.observeUserConfig(uid).collect { cfg ->
                 if (cfg == null) return@collect
+                if (configSyncJob?.isActive == true || System.currentTimeMillis() < configWriteHoldUntilMs) {
+                    return@collect
+                }
+                val activeOverride = pendingDebitOverride
+                val pendingDebit = if (activeOverride != null) {
+                    val expired = (System.currentTimeMillis() - activeOverride.createdAtMs) > 15_000L
+                    val cfgWallet = if (cfg.debitWallet == "plin") "plin" else "yape"
+                    val cfgLast4 = cfg.debitLast4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+                    val matches = cfgWallet == activeOverride.wallet &&
+                        cfg.debitBank == activeOverride.bank &&
+                        cfgLast4 == activeOverride.last4 &&
+                        cfg.debitExpiry == activeOverride.expiry &&
+                        cfg.debitFrozen == activeOverride.frozen
+                    if (expired || matches) {
+                        pendingDebitOverride = null
+                        null
+                    } else {
+                        activeOverride
+                    }
+                } else null
                 _state.update { current ->
+                    val resolvedDebitLast4 = pendingDebit?.last4
+                        ?: (cfg.debitLast4.filter { it.isDigit() }.takeLast(4).takeIf { it.length == 4 } ?: current.debitLast4)
+                    val customCats = cfg.customCategories.mapNotNull { m ->
+                        val id = m["id"] as? String ?: return@mapNotNull null
+                        val label = m["label"] as? String ?: return@mapNotNull null
+                        val colorHex = (m["colorHex"] as? Number)?.toLong() ?: 0xFF6366F1L
+                        val isIncome = (m["isIncome"] as? Boolean) ?: false
+                        val iconName = (m["iconName"] as? String) ?: if (isIncome) "wallet" else "bag"
+                        com.example.data.CustomCategory(id, label, colorHex, isIncome, iconName)
+                    }
+                    MoMoneyCategories.syncCustom(customCats)
                     val next = current.copy(
                         currency = if (cfg.currency == "USD") "USD" else "PEN",
                         exchangeRate = cfg.exchangeRate.coerceIn(0.5, 20.0),
@@ -369,14 +421,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                             investedPen = cfg.investedPen.coerceAtLeast(0.0),
                             investedUsd = cfg.investedUsd.coerceAtLeast(0.0)
                         ),
-                        customCategories = cfg.customCategories.mapNotNull { m ->
-                            val id = m["id"] as? String ?: return@mapNotNull null
-                            val label = m["label"] as? String ?: return@mapNotNull null
-                            val colorHex = (m["colorHex"] as? Number)?.toLong() ?: 0xFF6366F1L
-                            val isIncome = (m["isIncome"] as? Boolean) ?: false
-                            val iconName = (m["iconName"] as? String) ?: if (isIncome) "wallet" else "bag"
-                            com.example.data.CustomCategory(id, label, colorHex, isIncome, iconName)
-                        },
+                        customCategories = customCats,
                         recurringRules = cfg.recurringRules.mapNotNull { m ->
                             val id = m["id"] as? String ?: return@mapNotNull null
                             val title = m["title"] as? String ?: return@mapNotNull null
@@ -386,7 +431,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                                 isIncome = (m["isIncome"] as? Boolean) ?: false,
                                 amount = (m["amount"] as? Number)?.toDouble()?.coerceAtLeast(0.0) ?: 0.0,
                                 categoryId = (m["categoryId"] as? String) ?: "hogar",
-                                account = (m["account"] as? String) ?: "Débito •• 4821",
+                                account = (m["account"] as? String)?.ifBlank { null } ?: "Débito •• ${resolvedDebitLast4.ifBlank { "4821" }}",
                                 dayOfMonth = (m["dayOfMonth"] as? Number)?.toInt()?.coerceIn(1, 31) ?: 1,
                                 lastAppliedMonth = (m["lastAppliedMonth"] as? String) ?: "",
                                 active = (m["active"] as? Boolean) ?: true,
@@ -405,11 +450,11 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                             stopGym = cfg.whatIfStopGym,
                             noStudioWork = cfg.whatIfNoStudioWork
                         ),
-                        cardFrozen = cfg.debitFrozen,
-                        debitWallet = if (cfg.debitWallet == "plin") "plin" else "yape",
-                        debitBank = cfg.debitBank.ifBlank { current.debitBank },
-                        debitLast4 = cfg.debitLast4.filter { it.isDigit() }.takeLast(4).takeIf { it.length == 4 } ?: current.debitLast4,
-                        debitExpiry = cfg.debitExpiry,
+                        cardFrozen = pendingDebit?.frozen ?: cfg.debitFrozen,
+                        debitWallet = pendingDebit?.wallet ?: if (cfg.debitWallet == "plin") "plin" else "yape",
+                        debitBank = pendingDebit?.bank ?: cfg.debitBank.ifBlank { current.debitBank },
+                        debitLast4 = resolvedDebitLast4,
+                        debitExpiry = pendingDebit?.expiry ?: cfg.debitExpiry,
                         schemaVersion = maxOf(current.schemaVersion, cfg.schemaVersion),
                         userProfile = com.example.data.FirestoreMappers.userProfileFromMap(cfg.userProfile, current.userProfile)
                     )
@@ -522,6 +567,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             ).copy(darkMode = dark)
         }
 
+        MoMoneyCategories.syncCustom(initial.customCategories)
         _state.value = initial
         repository.save(initial, uid)
         _cloud.update { it.copy(status = SyncStatus.SYNCING, lastError = null) }
@@ -588,12 +634,14 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         val current = _state.value
         val demo = repository.loadDemo(uid, currency = current.currency, exchangeRate = current.exchangeRate)
             .copy(screen = current.screen, darkMode = current.darkMode)
+        MoMoneyCategories.syncCustom(demo.customCategories)
         repository.save(demo, uid)
         _state.value = demo
         if (user.isSignedIn) {
             _cloud.update { it.copy(status = SyncStatus.SYNCING) }
             mirrorCloud { cloudRepo.pushFullState(user.displayName, user.email, demo) }
         }
+        MoMoneyWidgetBridge.refreshAll(getApplication(), demo)
         closeSheet()
         showToast("Datos de ejemplo cargados para explorar")
     }
@@ -656,6 +704,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 mainGoal = mainGoal.trim().take(64)
             )
         )
+        MoMoneyCategories.syncCustom(demoState.customCategories)
         _state.value = demoState
         val demoInitials = if (safeName.isNotBlank()) {
             safeName.split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
@@ -714,13 +763,33 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         showToast(if (ok) "Archivo PC en tiempo real listo para compartir" else "No se pudo generar el archivo PC")
     }
 
-    private fun syncConfigIfSignedIn(updated: MoMoneyState) {
+    private fun syncConfigIfSignedIn(@Suppress("UNUSED_PARAMETER") updated: MoMoneyState) {
         val user = _cloud.value.user
         if (!user.isSignedIn) return
+        configWriteHoldUntilMs = System.currentTimeMillis() + 8_000L
+        configSyncJob?.cancel()
+        configSyncJob = viewModelScope.launch {
+            try {
+                delay(60L)
+                val latestSnapshot = _state.value
+                val res = cloudRepo.upsertUserConfig(user.displayName, user.email, latestSnapshot)
+                configWriteHoldUntilMs = System.currentTimeMillis() + 1_200L
+                if (res.isSuccess) markSynced() else markSyncError("No se pudo actualizar config en la nube.")
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun syncDebitFieldsIfSignedIn(updated: MoMoneyState) {
+        val user = _cloud.value.user
+        if (!user.isSignedIn) return
+        configWriteHoldUntilMs = System.currentTimeMillis() + 8_000L
         viewModelScope.launch {
             try {
-                val res = cloudRepo.upsertUserConfig(user.displayName, user.email, updated)
-                if (res.isSuccess) markSynced() else markSyncError("No se pudo actualizar config en la nube.")
+                val res = cloudRepo.updateDebitCardFields(user.displayName, user.email, updated)
+                configWriteHoldUntilMs = System.currentTimeMillis() + 1_500L
+                if (res.isSuccess) markSynced() else markSyncError("No se pudo actualizar la tarjeta en la nube.")
             } catch (e: CancellationException) {
                 throw e
             }
@@ -739,12 +808,12 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun persistAsync(snapshot: MoMoneyState) {
+    private fun persistAsync(snapshot: MoMoneyState, immediate: Boolean = true) {
         if (_cloud.value.isDemo) return
         val uid = _cloud.value.user.uid.takeIf { it.isNotBlank() }
         persistJob?.cancel()
         persistJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(180L)
+            if (!immediate) delay(160L)
             repository.save(snapshot, uid)
             lastExternalRevision = repository.getExternalRevision()
             MoMoneyWidgetBridge.refreshAll(getApplication(), snapshot)
@@ -752,7 +821,12 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun updateAndPersist(syncConfig: Boolean = false, transform: (MoMoneyState) -> MoMoneyState) {
+    private fun updateAndPersist(
+        syncConfig: Boolean = false,
+        skipDefaultConfigSync: Boolean = false,
+        immediatePersist: Boolean = true,
+        transform: (MoMoneyState) -> MoMoneyState
+    ) {
         var latest: MoMoneyState? = null
         _state.update { current ->
             val updated = transform(current)
@@ -760,8 +834,8 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             updated
         }
         latest?.let { snapshot ->
-            persistAsync(snapshot)
-            if (syncConfig) {
+            persistAsync(snapshot, immediate = immediatePersist)
+            if (syncConfig && !skipDefaultConfigSync) {
                 syncConfigIfSignedIn(snapshot)
             }
         }
@@ -1071,7 +1145,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 isIncome = isIncome,
                 amount = usdAmt,
                 categoryId = categoryId.ifBlank { if (isIncome) "salario" else "hogar" },
-                account = account.ifBlank { "Débito •• 4821" },
+                account = account.ifBlank { "Débito •• ${st.debitLast4.ifBlank { "4821" }}" },
                 dayOfMonth = safeDay,
                 lastAppliedMonth = existing?.lastAppliedMonth ?: "",
                 active = existing?.active ?: true,
@@ -1301,7 +1375,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
     // Activity
     fun setActivitySearch(q: String) {
-        updateAndPersist { it.copy(activitySearch = q) }
+        updateAndPersist(immediatePersist = false) { it.copy(activitySearch = q) }
     }
 
     fun setActivityType(type: String) {
@@ -1361,7 +1435,11 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
         }
 
-        val resolvedCardId = if (isExpense && (cardId != null || account.startsWith("Crédito"))) {
+        val resolvedCardId = if (
+            cardId != null ||
+            account.startsWith("Crédito") ||
+            (account.startsWith("Débito") && current.creditCards.any { it.cardType == "debit" && account.contains(it.last4) })
+        ) {
             val idx = resolveCardIndex(current.creditCards, cardId, account, current.activeCreditCardIdx)
             if (idx >= 0) current.creditCards[idx].id else null
         } else null
@@ -1423,7 +1501,8 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
         val resolvedCardId = when {
             isTransfer && existing.cardId != null -> existing.cardId
-            isExpense && (cardId != null || account.startsWith("Crédito")) -> {
+            cardId != null || account.startsWith("Crédito") ||
+                (account.startsWith("Débito") && current.creditCards.any { it.cardType == "debit" && account.contains(it.last4) }) -> {
                 val idx = resolveCardIndex(current.creditCards, cardId, account, current.activeCreditCardIdx)
                 if (idx >= 0) current.creditCards[idx].id else null
             }
@@ -1562,30 +1641,71 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleDebitFreeze() {
-        updateAndPersist(syncConfig = true) { it.copy(cardFrozen = !it.cardFrozen) }
-        showToast(if (_state.value.cardFrozen) "Tarjeta congelada" else "Tarjeta activa")
+        val nextFrozen = !_state.value.cardFrozen
+        val cur = _state.value
+        pendingDebitOverride = PendingDebitOverride(
+            bank = cur.debitBank,
+            last4 = cur.debitLast4,
+            expiry = cur.debitExpiry,
+            wallet = cur.debitWallet,
+            frozen = nextFrozen,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updateAndPersist(syncConfig = true) { it.copy(cardFrozen = nextFrozen) }
+        showToast(if (nextFrozen) "Tarjeta congelada" else "Tarjeta activa")
     }
 
     fun setDebitWallet(wallet: String) {
         val normalized = if (wallet == "plin") "plin" else "yape"
-        if (_state.value.debitWallet == normalized) return
+        val cur = _state.value
+        if (cur.debitWallet == normalized) return
         val label = if (normalized == "plin") "Plin" else "Yape"
-        updateAndPersist(syncConfig = true) { st ->
+        pendingDebitOverride = PendingDebitOverride(
+            bank = cur.debitBank,
+            last4 = cur.debitLast4,
+            expiry = cur.debitExpiry,
+            wallet = normalized,
+            frozen = cur.cardFrozen,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updateAndPersist(syncConfig = false, skipDefaultConfigSync = true) { st ->
             val updatedWidgetMethod = if (st.widgetMethod == "Yape" || st.widgetMethod == "Plin" || st.widgetMethod.isBlank()) label else st.widgetMethod
             st.copy(debitWallet = normalized, widgetMethod = updatedWidgetMethod)
         }
+        syncDebitFieldsIfSignedIn(_state.value)
         showToast("Débito vinculado a $label")
     }
 
     fun updateDebitCard(bank: String, last4: String, expiry: String, wallet: String) {
-        val cleanBank = bank.trim().ifBlank { "Banco principal" }.take(60)
         val digits = last4.filter { it.isDigit() }
-        val cleanLast4 = if (digits.length >= 4) digits.takeLast(4) else _state.value.debitLast4
+        if (digits.isNotEmpty() && digits.length < 4) {
+            showToast("Ingresa los 4 últimos dígitos de la tarjeta")
+            return
+        }
+        val cur = _state.value
+        val cleanBank = bank.trim().ifBlank { "Banco principal" }.take(60)
+        val cleanLast4 = if (digits.length >= 4) {
+            digits.takeLast(4)
+        } else {
+            cur.debitLast4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+        }
         val cleanExpiry = expiry.trim().take(8)
         val normalizedWallet = if (wallet == "plin") "plin" else "yape"
         val walletLabel = if (normalizedWallet == "plin") "Plin" else "Yape"
-        updateAndPersist(syncConfig = true) { st ->
-            val updatedWidgetMethod = if (st.widgetMethod == "Yape" || st.widgetMethod == "Plin" || st.widgetMethod.isBlank()) walletLabel else st.widgetMethod
+        pendingDebitOverride = PendingDebitOverride(
+            bank = cleanBank,
+            last4 = cleanLast4,
+            expiry = cleanExpiry,
+            wallet = normalizedWallet,
+            frozen = cur.cardFrozen,
+            createdAtMs = System.currentTimeMillis()
+        )
+        updateAndPersist(syncConfig = false, skipDefaultConfigSync = true) { st ->
+            val updatedWidgetMethod = when {
+                st.widgetMethod == "Yape" || st.widgetMethod == "Plin" || st.widgetMethod.isBlank() -> walletLabel
+                st.widgetMethod.startsWith("Débito") -> "Débito •• $cleanLast4"
+                else -> st.widgetMethod
+            }
             st.copy(
                 debitBank = cleanBank,
                 debitLast4 = cleanLast4,
@@ -1594,8 +1714,9 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 widgetMethod = updatedWidgetMethod
             )
         }
+        syncDebitFieldsIfSignedIn(_state.value)
         closeSheet()
-        showToast("Tarjeta de débito actualizada")
+        showToast("Tarjeta de débito actualizada ($walletLabel)")
     }
 
     fun selectCreditCard(idx: Int) {
@@ -1645,7 +1766,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             showToast("Saldo insuficiente en $label")
             return
         }
-        val sourceLabel = if (sourceAccountKey == "savings") "Ahorros" else "Débito •• 4821"
+        val sourceLabel = if (sourceAccountKey == "savings") "Ahorros" else "Débito •• ${st.debitLast4.ifBlank { "4821" }}"
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
         val tx = TransactionItem(
@@ -1690,26 +1811,37 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         last4: String,
         limitDisplay: Double,
         balanceDisplay: Double,
-        cardType: String = "credit"
+        cardType: String = "credit",
+        expiry: String = "08/30",
+        linkedWallet: String = ""
     ) {
         val st = _state.value
-        val cleanLast4 = last4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+        val digits = last4.filter { it.isDigit() }
+        if (digits.isNotEmpty() && digits.length < 4) {
+            showToast("Ingresa los 4 últimos dígitos de la tarjeta")
+            return
+        }
+        val cleanLast4 = digits.takeLast(4).padStart(4, '0')
+        val resolvedType = if (cardType == "debit") "debit" else "credit"
+        val resolvedWallet = if (resolvedType == "debit" && linkedWallet in listOf("yape", "plin")) linkedWallet else ""
+        val cleanExpiry = expiry.trim().ifBlank { "08/30" }.take(10)
         val palettes = listOf("indigo", "emerald", "rose", "slate")
         val card = CreditCardItem(
             id = "cc-${System.currentTimeMillis()}",
-            alias = alias.trim().ifEmpty { if (cardType == "debit") "Débito Nueva" else "Crédito Nueva" },
+            alias = alias.trim().ifEmpty { if (resolvedType == "debit") "Débito Nueva" else "Crédito Nueva" },
             bank = bank.trim().ifEmpty { "Banco Personal" },
             network = if (st.creditCards.size % 2 == 0) "Visa" else "Mastercard",
             last4 = cleanLast4,
-            fullNumber = "5412 7500 8821 $cleanLast4",
-            expiry = "08/30",
-            cvv = "829",
+            fullNumber = "•••• •••• •••• $cleanLast4",
+            expiry = cleanExpiry,
+            cvv = "•••",
             limit = max(100.0, MoMoneyCalculations.toBaseUSD(st, limitDisplay)),
             balance = max(0.0, MoMoneyCalculations.toBaseUSD(st, balanceDisplay)),
             cutoffDay = 18,
             dueDay = 5,
             paletteKey = palettes[st.creditCards.size % palettes.size],
-            cardType = cardType
+            cardType = resolvedType,
+            linkedWallet = resolvedWallet
         )
         updateAndPersist { current ->
             val list = current.creditCards + card
@@ -1734,15 +1866,24 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         cutoffDay: Int,
         dueDay: Int,
         paletteKey: String,
-        cardType: String = "credit"
+        cardType: String = "credit",
+        expiry: String = "",
+        linkedWallet: String = ""
     ) {
         val st = _state.value
-        val cleanLast4 = last4.filter { it.isDigit() }.takeLast(4).padStart(4, '0')
+        val digits = last4.filter { it.isDigit() }
+        if (digits.isNotEmpty() && digits.length < 4) {
+            showToast("Ingresa los 4 últimos dígitos de la tarjeta")
+            return
+        }
+        val cleanLast4 = digits.takeLast(4).padStart(4, '0')
         val limitUsd = max(100.0, MoMoneyCalculations.toBaseUSD(st, limitDisplay))
         val balanceUsd = max(0.0, MoMoneyCalculations.toBaseUSD(st, balanceDisplay))
         val cleanCutoff = cutoffDay.coerceIn(1, 31)
         val cleanDue = dueDay.coerceIn(1, 31)
         val cleanPalette = if (paletteKey in listOf("indigo", "emerald", "rose", "slate")) paletteKey else "indigo"
+        val resolvedType = if (cardType == "debit") "debit" else "credit"
+        val resolvedWallet = if (resolvedType == "debit" && linkedWallet in listOf("yape", "plin")) linkedWallet else ""
 
         var updatedCard: CreditCardItem? = null
         updateAndPersist { current ->
@@ -1754,12 +1895,14 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                             bank = bank.trim().ifEmpty { c.bank },
                             last4 = cleanLast4,
                             fullNumber = "•••• •••• •••• $cleanLast4",
+                            expiry = expiry.trim().ifBlank { c.expiry }.take(10),
                             limit = limitUsd,
                             balance = balanceUsd,
                             cutoffDay = cleanCutoff,
                             dueDay = cleanDue,
                             paletteKey = cleanPalette,
-                            cardType = cardType
+                            cardType = resolvedType,
+                            linkedWallet = resolvedWallet
                         )
                         updatedCard = next
                         next
@@ -1860,7 +2003,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 dateISO = today,
                 time = time,
                 amount = -deltaUsd, // negative = everyday->savings, positive = savings->everyday
-                account = "Débito •• 4821",
+                account = "Débito •• ${st.debitLast4.ifBlank { "4821" }}",
                 txType = "transfer",
                 notes = "Ajuste manual desde editar meta",
                 goalId = goalId
@@ -1926,7 +2069,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             dateISO = today,
             time = time,
             amount = -baseUsd,
-            account = "Débito •• 4821",
+            account = "Débito •• ${st.debitLast4.ifBlank { "4821" }}",
             txType = "transfer",
             notes = "Transferencia a ahorros (${goal.name})",
             goalId = goalId
@@ -1994,7 +2137,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             dateISO = today,
             time = time,
             amount = actualUsd, // positive = returns from savings to everyday
-            account = "Débito •• 4821",
+            account = "Débito •• ${st.debitLast4.ifBlank { "4821" }}",
             txType = "transfer",
             notes = "Devolución a saldo diario (${goal.name})",
             goalId = goalId
@@ -2164,7 +2307,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                     dateISO = MoMoneyCalculations.todayIso(),
                     time = time,
                     amount = if (incoming) baseUsd else -baseUsd,
-                    account = "Débito •• 4821",
+                    account = "Débito •• ${st.debitLast4.ifBlank { "4821" }}",
                     txType = if (incoming) "income" else "expense",
                     notes = loan.note,
                     loanId = loan.id
@@ -2252,7 +2395,11 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         val cleanDay = billingDay.coerceIn(1, 31)
         val cleanMonth = billingMonth.coerceIn(1, 12)
         val existing = existingId?.let { id -> st.subscriptions.firstOrNull { it.id == id } }
-        val resolvedCardId = if (cardId != null || account.startsWith("Crédito")) {
+        val resolvedCardId = if (
+            cardId != null ||
+            account.startsWith("Crédito") ||
+            (account.startsWith("Débito") && st.creditCards.any { it.cardType == "debit" && account.contains(it.last4) })
+        ) {
             val idx = resolveCardIndex(st.creditCards, cardId, account, st.activeCreditCardIdx)
             if (idx >= 0) st.creditCards[idx].id else null
         } else null
@@ -2266,7 +2413,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             billingCycle = if (billingCycle == "yearly") "yearly" else "monthly",
             billingMonth = cleanMonth,
             paidMonths = existing?.paidMonths ?: emptyList(),
-            account = account.ifBlank { "Débito •• 4821" },
+            account = account.ifBlank { "Débito •• ${st.debitLast4.ifBlank { "4821" }}" },
             cardId = resolvedCardId,
             colorHex = colorHex,
             note = note.trim(),
@@ -2454,7 +2601,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setWidgetConcept(concept: String) {
-        updateAndPersist { it.copy(widgetConcept = concept) }
+        updateAndPersist(immediatePersist = false) { it.copy(widgetConcept = concept) }
     }
 
     fun submitWidgetEntry(fromSheet: Boolean, overrideAmount: Double? = null) {
@@ -2473,9 +2620,21 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         val now = Calendar.getInstance()
         val time = String.format(Locale.US, "%02d:%02d", now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE))
 
-        val resolvedCard = if (isExp && st.widgetMethod.startsWith("Crédito")) {
-            st.creditCards.getOrNull(st.activeCreditCardIdx)
+        val defaultWalletLabel = if (st.debitWallet == "plin") "Plin" else "Yape"
+        val rawMethod = st.widgetMethod.ifBlank { defaultWalletLabel }
+        val normalizedMethod = if (rawMethod == "Débito") "Débito •• ${st.debitLast4.ifBlank { "4821" }}" else rawMethod
+        val resolvedCard = if (
+            normalizedMethod.startsWith("Crédito") ||
+            (normalizedMethod.startsWith("Débito") && st.creditCards.any { it.cardType == "debit" && normalizedMethod.contains(it.last4) })
+        ) {
+            val idx = resolveCardIndex(st.creditCards, null, normalizedMethod, st.activeCreditCardIdx)
+            if (idx >= 0) st.creditCards[idx] else null
         } else null
+        val finalAccount = resolvedCard?.let { card ->
+            val typeLbl = if (card.cardType == "debit") "Débito" else "Crédito"
+            "$typeLbl •• ${card.last4}"
+        } ?: normalizedMethod
+
         val tx = TransactionItem(
             id = System.currentTimeMillis(),
             name = name,
@@ -2483,7 +2642,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             dateISO = MoMoneyCalculations.todayIso(),
             time = time,
             amount = signedUsd,
-            account = resolvedCard?.let { "Crédito •• ${it.last4}" } ?: st.widgetMethod,
+            account = finalAccount,
             txType = if (isExp) "expense" else "income",
             notes = "Registro rápido desde Widget",
             cardId = resolvedCard?.id
@@ -2585,6 +2744,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             if (!_cloud.value.isDemo && (rev != lastExternalRevision || pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty())) {
                 lastExternalRevision = rev
                 val reloaded = repository.load(uid).copy(darkMode = repository.loadDarkModePreference())
+                MoMoneyCategories.syncCustom(reloaded.customCategories)
                 _state.value = reloaded
                 if (isSignedIn && (pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty())) {
                     val pendingTxSet = pendingTxIds.mapNotNull { it.toLongOrNull() }.toSet()

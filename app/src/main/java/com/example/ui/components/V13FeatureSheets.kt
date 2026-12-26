@@ -292,10 +292,14 @@ fun ManageCategoriesSheet(
 
     LiquidGlassButton(
         onClick = {
-            val budgetVal = budgetStr.replace(',', '.').toDoubleOrNull() ?: 0.0
-            vm.addCustomCategory(name, isIncome, selectedColor, budgetVal)
-            name = ""
-            budgetStr = ""
+            if (name.isBlank()) {
+                vm.addCustomCategory(name, isIncome, selectedColor, 0.0)
+            } else {
+                val budgetVal = budgetStr.replace(',', '.').toDoubleOrNull() ?: 0.0
+                vm.addCustomCategory(name, isIncome, selectedColor, budgetVal)
+                name = ""
+                budgetStr = ""
+            }
         },
         style = GlassStyle.Obsidian,
         contentPadding = PaddingValues(vertical = 13.dp),
@@ -349,12 +353,32 @@ fun ManageRecurringSheet(
     var amountStr by remember { mutableStateOf("") }
     var dayStr by remember { mutableStateOf("15") }
     var selectedCat by remember { mutableStateOf("salario") }
-    var account by remember { mutableStateOf("Débito •• 4821") }
+    val defaultDebitAcc = "Débito •• ${state.debitLast4.ifBlank { "4821" }}"
+    var account by remember(state.debitLast4) { mutableStateOf(defaultDebitAcc) }
 
     val availableCats = if (isIncome) {
         MoMoneyCategories.incomeKeys(state.customCategories)
     } else {
         MoMoneyCategories.expenseKeys(state.customCategories)
+    }
+    if (!availableCats.contains(selectedCat)) selectedCat = availableCats.first()
+
+    val methodOptions = remember(state.debitWallet, state.debitLast4, state.creditCards) {
+        buildList {
+            add(defaultDebitAcc)
+            if (state.debitWallet == "plin") {
+                add("Plin")
+                add("Yape")
+            } else {
+                add("Yape")
+                add("Plin")
+            }
+            add("Efectivo")
+            state.creditCards.forEach { card ->
+                val prefix = if (card.cardType == "debit") "Débito" else "Crédito"
+                add("$prefix •• ${card.last4}")
+            }
+        }
     }
 
     Text("Sueldos y pagos fijos", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
@@ -438,13 +462,40 @@ fun ManageRecurringSheet(
         }
     }
 
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        methodOptions.forEach { method ->
+            val act = account == method
+            Surface(
+                onClick = { account = method },
+                shape = CircleShape,
+                color = if (act) InkPrimary else SurfaceChip,
+                border = if (act) null else BorderStroke(1.dp, GlassBorder)
+            ) {
+                Text(
+                    method,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (act) OnInk else InkPrimary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+
     LiquidGlassButton(
         onClick = {
             val amt = amountStr.replace(',', '.').toDoubleOrNull() ?: 0.0
             val day = dayStr.toIntOrNull()?.coerceIn(1, 31) ?: 15
             vm.upsertRecurringRule(null, title, isIncome, amt, selectedCat, account, day)
-            title = ""
-            amountStr = ""
+            if (title.isNotBlank() && amt > 0.0) {
+                title = ""
+                amountStr = ""
+            }
         },
         style = GlassStyle.Obsidian,
         contentPadding = PaddingValues(vertical = 13.dp),
@@ -471,7 +522,7 @@ fun ManageRecurringSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(rule.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
                     Text(
-                        "Día ${rule.dayOfMonth} · ${if (rule.isIncome) "+" else "−"}${MoMoneyCalculations.formatMoney(state, rule.amount)} · ${MoMoneyCategories.get(rule.categoryId).shortLabel}",
+                        "Día ${rule.dayOfMonth} · ${if (rule.isIncome) "+" else "−"}${MoMoneyCalculations.formatMoney(state, rule.amount)} · ${MoMoneyCategories.get(rule.categoryId).shortLabel} · ${rule.account}",
                         fontSize = 11.sp,
                         color = if (rule.isIncome) PositiveGreen else InkSecondary
                     )

@@ -446,5 +446,109 @@ class MoMoneyCriticalLogicTest {
         assertEquals(35.0, afterUsdExp.accounts.everydayUsd, 0.01)
         assertEquals(115.0, afterUsdExp.accounts.everyday, 0.01)
     }
+
+    @Test
+    fun `debit card edits and Yape or Plin wallet links persist across repository reload`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val repo = MoMoneyRepository(ctx)
+        val extraDebit = CreditCardItem(
+            id = "cc-debit-1",
+            alias = "Cuenta Sueldo",
+            bank = "Interbank",
+            network = "Visa",
+            last4 = "7788",
+            fullNumber = "•••• •••• •••• 7788",
+            expiry = "09/29",
+            cvv = "•••",
+            limit = 500.0,
+            balance = 0.0,
+            cutoffDay = 18,
+            dueDay = 5,
+            cardType = "debit",
+            linkedWallet = "plin"
+        )
+        val updated = createEmptyState().copy(
+            debitBank = "BBVA",
+            debitLast4 = "9123",
+            debitExpiry = "11/30",
+            debitWallet = "plin",
+            creditCards = listOf(extraDebit)
+        )
+        repo.save(updated, "uid-debit-test")
+
+        val reloaded = repo.load("uid-debit-test")
+        assertEquals("BBVA", reloaded.debitBank)
+        assertEquals("9123", reloaded.debitLast4)
+        assertEquals("11/30", reloaded.debitExpiry)
+        assertEquals("plin", reloaded.debitWallet)
+        assertEquals(1, reloaded.creditCards.size)
+        assertEquals("debit", reloaded.creditCards.first().cardType)
+        assertEquals("plin", reloaded.creditCards.first().linkedWallet)
+    }
+
+    @Test
+    fun `widget quick record respects Plin wallet, debit card type, and updates remote views`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val repo = MoMoneyRepository(ctx)
+        repo.saveActiveUid("uid-widget-sync")
+        repo.clearPendingCloudTxIds()
+        repo.clearPendingCloudCardIds()
+
+        val debitCard = CreditCardItem(
+            id = "cc-deb-1",
+            alias = "Débito BBVA",
+            bank = "BBVA",
+            network = "Visa",
+            last4 = "5511",
+            fullNumber = "•••• •••• •••• 5511",
+            expiry = "08/30",
+            cvv = "•••",
+            limit = 500.0,
+            balance = 0.0,
+            cutoffDay = 18,
+            dueDay = 5,
+            cardType = "debit",
+            linkedWallet = "plin"
+        )
+        val initial = createEmptyState(currency = "PEN", exchangeRate = 3.5, everyday = 100.0).copy(
+            debitWallet = "plin",
+            debitLast4 = "9123",
+            widgetMethod = "",
+            creditCards = listOf(debitCard)
+        )
+        repo.save(initial, "uid-widget-sync")
+
+        // 1. Blank account falls back to active wallet (Plin)
+        val plinOutcome = MoMoneyQuickRecordEngine.recordQuickEntryFromOutside(
+            context = ctx,
+            isExpense = true,
+            displayAmount = 35.0, // 10 USD
+            categoryKey = "comida",
+            accountLabel = "",
+            concept = "Almuerzo Plin"
+        )
+        assertNotNull(plinOutcome)
+        assertEquals("Plin", plinOutcome!!.transaction.account)
+        assertEquals(90.0, plinOutcome.updatedState.accounts.everyday, 0.001)
+
+        // 2. Paying with a debit card inside creditCards deducts everyday balance, not card debt
+        val debOutcome = MoMoneyQuickRecordEngine.recordQuickEntryFromOutside(
+            context = ctx,
+            isExpense = true,
+            displayAmount = 35.0, // 10 USD
+            categoryKey = "compras",
+            accountLabel = "Débito •• 5511",
+            cardId = "cc-deb-1",
+            concept = "Farmacia"
+        )
+        assertNotNull(debOutcome)
+        assertEquals("Débito •• 5511", debOutcome!!.transaction.account)
+        assertEquals(80.0, debOutcome.updatedState.accounts.everyday, 0.001)
+        assertEquals(0.0, debOutcome.updatedState.creditCards.first().balance, 0.001)
+
+        // 3. Compact & Wide RemoteViews build cleanly with active state
+        assertNotNull(com.example.widget.MoMoneyWidgetBridge.buildCompactRemoteViews(ctx, debOutcome.updatedState))
+        assertNotNull(com.example.widget.MoMoneyWidgetBridge.buildWideRemoteViews(ctx, debOutcome.updatedState))
+    }
 }
 

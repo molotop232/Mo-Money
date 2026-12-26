@@ -99,10 +99,10 @@ fun BudgetsScreen(
 ) {
     val activeYm = state.resolvedBudgetMonth()
     val prevYm = MoMoneyCalculations.shiftYearMonth(activeYm, -1)
-    val stats = remember(state.transactions, state.budgetLimits, state.subscriptions, activeYm) {
+    val stats = remember(state.transactions, state.budgetLimits, state.subscriptions, state.customCategories, state.currency, state.exchangeRate, activeYm) {
         MoMoneyCalculations.getBudgetStats(state, yearMonth = activeYm)
     }
-    val prevStats = remember(state.transactions, state.budgetLimits, state.subscriptions, prevYm) {
+    val prevStats = remember(state.transactions, state.budgetLimits, state.subscriptions, state.customCategories, state.currency, state.exchangeRate, prevYm) {
         MoMoneyCalculations.getBudgetStats(state, yearMonth = prevYm)
     }
     val selected = stats.items.firstOrNull { it.info.id == state.selectedBudgetKey } ?: stats.items.first()
@@ -575,10 +575,10 @@ fun FlowScreen(
 ) {
     val activeYm = state.resolvedFlowMonth()
     val prevYm = MoMoneyCalculations.shiftYearMonth(activeYm, -1)
-    val flow = remember(state.transactions, state.sankeyAllocations, state.subscriptions, activeYm) {
+    val flow = remember(state.transactions, state.sankeyAllocations, state.subscriptions, state.customCategories, state.currency, state.exchangeRate, activeYm) {
         MoMoneyCalculations.getFlowStats(state, yearMonth = activeYm)
     }
-    val prevFlow = remember(state.transactions, state.sankeyAllocations, state.subscriptions, prevYm) {
+    val prevFlow = remember(state.transactions, state.sankeyAllocations, state.subscriptions, state.customCategories, state.currency, state.exchangeRate, prevYm) {
         MoMoneyCalculations.getFlowStats(state, yearMonth = prevYm)
     }
     val prevShort = MoMoneyCalculations.monthShortLabelEs(prevYm)

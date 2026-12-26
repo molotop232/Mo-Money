@@ -193,7 +193,8 @@ object MoMoneyQuickRecordEngine {
             }
         } else if (isCreditPurchase(tx)) {
             val cIdx = resolveCardIndex(cards, tx.cardId, tx.account, st.activeCreditCardIdx)
-            if (cIdx >= 0) {
+            val matchedCard = if (cIdx >= 0) cards[cIdx] else null
+            if (matchedCard != null && matchedCard.cardType != "debit") {
                 val debtDelta = abs(tx.amount) * sign
                 cards = cards.mapIndexed { idx, card ->
                     if (idx == cIdx) {
@@ -289,13 +290,21 @@ object MoMoneyQuickRecordEngine {
 
         val baseUsd = MoMoneyCalculations.toBaseUSD(current, displayAmount)
         val signedUsd = if (isExpense) -baseUsd else baseUsd
-        val resolvedMethod = accountLabel.ifBlank { current.widgetMethod.ifBlank { "Yape" } }
-        val resolvedCardId = if (isExpense && (!cardId.isNullOrBlank() || resolvedMethod.startsWith("Crédito"))) {
+        val defaultWalletLabel = if (current.debitWallet == "plin") "Plin" else "Yape"
+        val resolvedMethod = accountLabel.ifBlank { current.widgetMethod.ifBlank { defaultWalletLabel } }
+        val resolvedCardId = if (
+            !cardId.isNullOrBlank() ||
+            resolvedMethod.startsWith("Crédito") ||
+            (resolvedMethod.startsWith("Débito") && current.creditCards.any { it.cardType == "debit" && resolvedMethod.contains(it.last4) })
+        ) {
             val idx = resolveCardIndex(current.creditCards, cardId, resolvedMethod, current.activeCreditCardIdx)
             if (idx >= 0) current.creditCards[idx].id else null
         } else null
         val finalAccount = if (resolvedCardId != null) {
-            current.creditCards.firstOrNull { it.id == resolvedCardId }?.let { "Crédito •• ${it.last4}" } ?: resolvedMethod
+            current.creditCards.firstOrNull { it.id == resolvedCardId }?.let { card ->
+                val typeLabel = if (card.cardType == "debit") "Débito" else "Crédito"
+                "$typeLabel •• ${card.last4}"
+            } ?: resolvedMethod
         } else {
             resolvedMethod
         }

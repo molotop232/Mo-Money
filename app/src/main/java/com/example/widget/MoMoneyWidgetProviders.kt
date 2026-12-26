@@ -13,14 +13,18 @@ import com.example.data.MoMoneyRepository
 
 class MoMoneyCompactWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val views = MoMoneyWidgetBridge.buildCompactRemoteViews(context)
+        val repo = MoMoneyRepository(context)
+        val st = repo.load(repo.loadActiveUid())
+        val views = MoMoneyWidgetBridge.buildCompactRemoteViews(context, st)
         appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, views) }
     }
 }
 
 class MoMoneyWideWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val views = MoMoneyWidgetBridge.buildWideRemoteViews(context)
+        val repo = MoMoneyRepository(context)
+        val st = repo.load(repo.loadActiveUid())
+        val views = MoMoneyWidgetBridge.buildWideRemoteViews(context, st)
         appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, views) }
     }
 }
@@ -50,6 +54,9 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                     ?.toString()
                     .orEmpty()
 
+                val current = repo.load(repo.loadActiveUid())
+                MoMoneyCategories.syncCustom(current.customCategories)
+
                 val parsed = MoMoneyQuickRecordEngine.parseDirectReplyInput(rawInput)
                 if (parsed == null) {
                     Toast.makeText(
@@ -59,6 +66,7 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                     ).show()
                     MoMoneyWidgetBridge.showPersistentNotification(
                         context = context,
+                        state = current,
                         publicOnLockScreen = repo.isNotifLockScreenPublic(),
                         feedbackLine = "Formato: escribe un monto (ej. 15 Café)"
                     )
@@ -66,7 +74,6 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                 }
 
                 val (amount, concept) = parsed
-                val current = repo.load(repo.loadActiveUid())
                 val defaultCat = if (isExpense) {
                     val expKeys = MoMoneyCategories.expenseKeys(current.customCategories)
                     if (current.widgetCategory in expKeys) current.widgetCategory else "comida"
@@ -74,7 +81,23 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                     val incKeys = MoMoneyCategories.incomeKeys(current.customCategories)
                     if (current.widgetCategory in incKeys) current.widgetCategory else "salario"
                 }
-                val defaultMethod = current.widgetMethod.ifBlank { "Yape" }
+                val defaultWalletLabel = if (current.debitWallet == "plin") "Plin" else "Yape"
+                val rawMethod = current.widgetMethod.ifBlank { defaultWalletLabel }
+                val defaultMethod = if (rawMethod == "Débito") {
+                    "Débito •• ${current.debitLast4.ifBlank { "4821" }}"
+                } else rawMethod
+                val matchedCardId = if (
+                    defaultMethod.startsWith("Crédito") ||
+                    (defaultMethod.startsWith("Débito") && current.creditCards.any { it.cardType == "debit" && defaultMethod.contains(it.last4) })
+                ) {
+                    val idx = MoMoneyQuickRecordEngine.resolveCardIndex(
+                        current.creditCards,
+                        null,
+                        defaultMethod,
+                        current.activeCreditCardIdx
+                    )
+                    if (idx >= 0) current.creditCards[idx].id else null
+                } else null
 
                 val outcome = MoMoneyQuickRecordEngine.recordQuickEntryFromOutside(
                     context = context,
@@ -82,12 +105,12 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                     displayAmount = amount,
                     categoryKey = defaultCat,
                     accountLabel = defaultMethod,
-                    cardId = null,
+                    cardId = matchedCardId,
                     concept = concept,
                     sourceNote = "Registrado directo desde notificación"
                 ) ?: return
 
-                MoMoneyWidgetBridge.updateAllAppWidgets(context, outcome.updatedState)
+                MoMoneyWidgetBridge.refreshAll(context, outcome.updatedState)
                 val sign = if (isExpense) "−" else "+"
                 val line = "✓ Guardado: $sign${outcome.symbol}${outcome.formattedAmount} · ${outcome.summaryLabel}"
                 if (repo.isNotifWidgetEnabled()) {

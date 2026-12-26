@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -216,7 +217,10 @@ fun SettingsSheet(
     val context = LocalContext.current
     val updateState by vm.updateState.collectAsStateWithLifecycle()
     val manifestUrl by vm.updateManifestUrl.collectAsStateWithLifecycle()
-    var manifestDraft by remember(manifestUrl) { mutableStateOf(manifestUrl) }
+    var manifestDraft by remember { mutableStateOf(manifestUrl) }
+    LaunchedEffect(manifestUrl) {
+        if (manifestUrl != manifestDraft) manifestDraft = manifestUrl
+    }
     val notifLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -226,8 +230,14 @@ fun SettingsSheet(
             vm.showToast("Permite las notificaciones para activar la barra rápida.")
         }
     }
-    var nicknameDraft by remember(profile.nickname) { mutableStateOf(profile.nickname) }
-    var emojiDraft by remember(profile.customEmoji) { mutableStateOf(profile.customEmoji) }
+    var nicknameDraft by remember { mutableStateOf(profile.nickname) }
+    LaunchedEffect(profile.nickname) {
+        if (profile.nickname != nicknameDraft) nicknameDraft = profile.nickname
+    }
+    var emojiDraft by remember { mutableStateOf(profile.customEmoji) }
+    LaunchedEffect(profile.customEmoji) {
+        if (profile.customEmoji != emojiDraft) emojiDraft = profile.customEmoji
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(

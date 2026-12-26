@@ -197,7 +197,8 @@ data class CreditCardItem(
     val frozen: Boolean = false,
     val revealed: Boolean = false,
     val paletteKey: String = "indigo",
-    val cardType: String = "credit" // "credit" | "debit"
+    val cardType: String = "credit", // "credit" | "debit"
+    val linkedWallet: String = "" // "" | "yape" | "plin"
 )
 
 @JsonClass(generateAdapter = true)
