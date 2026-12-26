@@ -221,6 +221,7 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
             AuthSignInScreen(
                 cloud = cloud,
                 onSignInClick = { vm.signInWithGoogle(context) },
+                onEnterDemo = vm::enterDemoMode,
                 onToggleDarkMode = vm::toggleDarkMode
             )
             return
@@ -235,7 +236,7 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
             )
             return
         }
-        AuthGateStatus.READY -> Unit
+        AuthGateStatus.DEMO, AuthGateStatus.READY -> Unit
     }
 
     key(cloud.user.uid) {
@@ -273,6 +274,59 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                             .windowInsetsPadding(WindowInsets.statusBars)
                             .height(86.dp)
                     )
+
+                    if (cloud.isDemo) {
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            color = com.example.ui.theme.PositiveGreen.copy(alpha = 0.14f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                com.example.ui.theme.PositiveGreen.copy(alpha = 0.4f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .testTag("demo_mode_banner")
+                        ) {
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                            ) {
+                                androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                                    androidx.compose.material3.Text(
+                                        text = "Modo Demo interactivo",
+                                        fontSize = 12.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        color = com.example.ui.theme.PositiveGreen
+                                    )
+                                    androidx.compose.material3.Text(
+                                        text = "Prueba libremente. Conecta Google para guardar tus datos.",
+                                        fontSize = 10.5.sp,
+                                        color = com.example.ui.theme.InkSecondary
+                                    )
+                                }
+                                androidx.compose.material3.Surface(
+                                    onClick = { vm.signInWithGoogle(context) },
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = com.example.ui.theme.InkPrimary,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("demo_connect_google_btn")
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        text = "Conectar Google",
+                                        color = com.example.ui.theme.OnInk,
+                                        fontSize = 11.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     AnimatedContent(
                         targetState = state.currentScreen,

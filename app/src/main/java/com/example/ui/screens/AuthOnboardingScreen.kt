@@ -108,9 +108,25 @@ fun AuthCheckingScreen() {
 fun AuthSignInScreen(
     cloud: CloudUiState,
     onSignInClick: () -> Unit,
+    onEnterDemo: (nickname: String, currency: String, mainGoal: String) -> Unit,
     onToggleDarkMode: () -> Unit
 ) {
     val isBusy = cloud.status == SyncStatus.SIGNING_IN
+    var step by remember { mutableStateOf(0) } // 0 = Bienvenida, 1 = Conociéndote, 2 = Demo o Google
+    var nickname by remember { mutableStateOf("") }
+    var preferredCurrency by remember { mutableStateOf("PEN") }
+    var selectedGoal by remember { mutableStateOf("Controlar mis gastos") }
+
+    val goalOptions = listOf(
+        "Controlar mis gastos",
+        "Ahorrar para una meta",
+        "Ordenar deudas y préstamos",
+        "Vigilar tarjetas y Yape"
+    )
+
+    androidx.activity.compose.BackHandler(enabled = step > 0) {
+        step -= 1
+    }
 
     MeshGradientBackground {
         Column(
@@ -126,8 +142,31 @@ fun AuthSignInScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(3) { idx ->
+                        val active = idx == step
+                        val passed = idx < step
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (active) 24.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        active -> InkPrimary
+                                        passed -> PositiveGreen
+                                        else -> InkSecondary.copy(alpha = 0.25f)
+                                    }
+                                )
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onToggleDarkMode,
                     modifier = Modifier.testTag("auth_dark_mode_toggle")
@@ -140,127 +179,416 @@ fun AuthSignInScreen(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             MoBrandEmblem()
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = "Mo Money",
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1.2).sp,
-                color = InkPrimary
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Tus finanzas reales en tu propia nube privada, sincronizadas al instante con tu PC.",
-                fontSize = 14.5.sp,
-                color = InkSecondary,
-                textAlign = TextAlign.Center,
-                lineHeight = 20.sp,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-
-            Spacer(Modifier.height(26.dp))
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    FeatureRow(
-                        icon = Icons.Outlined.Lock,
-                        tint = PositiveGreen,
-                        title = "Cuenta privada por cliente",
-                        subtitle = "Tus datos se guardan exclusivamente bajo tu sesión de Google, separados de cualquier otro usuario."
-                    )
-                    FeatureRow(
-                        icon = Icons.Outlined.Computer,
-                        tint = if (IsDarkMode) Color(0xFFA5B4FC) else Color(0xFF4F46E5),
-                        title = "Monitor en vivo Android ↔ PC",
-                        subtitle = "Usa la misma cuenta en tu computadora para controlar saldos, presupuestos, suscripciones y metas."
-                    )
-                    FeatureRow(
-                        icon = Icons.Outlined.Sync,
-                        tint = if (IsDarkMode) Color(0xFF38BDF8) else Color(0xFF0284C7),
-                        title = "Doble divisa sin datos demo",
-                        subtitle = "Empieza desde cero con tus propios saldos en S/ PEN o \$ USD y tipo de cambio editable."
-                    )
-                }
-            }
-
-            if (!cloud.lastError.isNullOrBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = AlertRedBg,
-                    modifier = Modifier.fillMaxWidth()
+            androidx.compose.animation.AnimatedContent(
+                targetState = step,
+                label = "introStep"
+            ) { currentStep ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = cloud.lastError,
-                        color = AlertRed,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-
-            Surface(
-                onClick = { if (!isBusy) onSignInClick() },
-                shape = CircleShape,
-                color = InkPrimary,
-                shadowElevation = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("auth_google_sign_in_btn")
-            ) {
-                Row(
-                    modifier = Modifier.padding(vertical = 15.dp, horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(
-                            color = OnInk,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Conectando con Google…",
-                            color = OnInk,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color.White),
-                            contentAlignment = Alignment.Center
-                        ) {
+                    when (currentStep) {
+                        0 -> {
                             Text(
-                                text = "G",
-                                color = Color(0xFF2563EB),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                text = "Mo Money",
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-1.2).sp,
+                                color = InkPrimary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Tu dinero, tus metas, tus tarjetas (incluyendo Yape) y tu nube privada en un solo lugar.",
+                                fontSize = 14.5.sp,
+                                color = InkSecondary,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 20.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            )
+                            Spacer(Modifier.height(22.dp))
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    FeatureRow(
+                                        icon = Icons.Outlined.Sync,
+                                        tint = if (IsDarkMode) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                        title = "Todo sincronizado al instante",
+                                        subtitle = "Movimientos, préstamos, suscripciones, metas con retiros editables y fondos personalizados."
+                                    )
+                                    FeatureRow(
+                                        icon = Icons.Outlined.Computer,
+                                        tint = if (IsDarkMode) Color(0xFFA5B4FC) else Color(0xFF4F46E5),
+                                        title = "Demo interactivo incluido",
+                                        subtitle = "Prueba la app completa antes de vincular tu cuenta de Google o usar el monitor de PC."
+                                    )
+                                    FeatureRow(
+                                        icon = Icons.Outlined.Lock,
+                                        tint = PositiveGreen,
+                                        title = "Privacidad total por cuenta",
+                                        subtitle = "Cuando decidas conectarte con Google, tus datos reales se guardan bajo tu propia nube privada."
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(22.dp))
+                            Surface(
+                                onClick = { step = 1 },
+                                shape = CircleShape,
+                                color = InkPrimary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("intro_start_btn")
+                            ) {
+                                Text(
+                                    text = "Conocerme y empezar",
+                                    color = OnInk,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 15.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                onClick = { step = 2 },
+                                shape = CircleShape,
+                                color = SurfaceChip,
+                                border = BorderStroke(1.dp, GlassBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("intro_skip_to_connect_btn")
+                            ) {
+                                Text(
+                                    text = "Ir directo a Demo o Google",
+                                    color = InkPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 12.dp)
+                                )
+                            }
+                        }
+
+                        1 -> {
+                            Text(
+                                text = "Queremos conocerte",
+                                fontSize = 27.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.8).sp,
+                                color = InkPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Personaliza tu experiencia inicial en segundos.",
+                                fontSize = 13.5.sp,
+                                color = InkSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        text = "¿Cómo te gustaría que te llamemos?",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InkSecondary
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(SurfaceChip)
+                                            .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        BasicTextField(
+                                            value = nickname,
+                                            onValueChange = { if (it.length <= 32) nickname = it },
+                                            singleLine = true,
+                                            textStyle = TextStyle(
+                                                color = InkPrimary,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            cursorBrush = SolidColor(InkPrimary),
+                                            decorationBox = { inner ->
+                                                if (nickname.isEmpty()) {
+                                                    Text(
+                                                        "Tu nombre o apodo (ej. Alex)",
+                                                        color = InkSecondary.copy(alpha = 0.6f),
+                                                        fontSize = 14.sp
+                                                    )
+                                                }
+                                                inner()
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("intro_nickname_input")
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "Moneda principal",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InkSecondary
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CurrencyChoiceChip(
+                                            label = "S/ Soles (PEN)",
+                                            selected = preferredCurrency == "PEN",
+                                            onClick = { preferredCurrency = "PEN" },
+                                            modifier = Modifier.weight(1f).testTag("intro_currency_pen")
+                                        )
+                                        CurrencyChoiceChip(
+                                            label = "$ Dólares (USD)",
+                                            selected = preferredCurrency == "USD",
+                                            onClick = { preferredCurrency = "USD" },
+                                            modifier = Modifier.weight(1f).testTag("intro_currency_usd")
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "¿Cuál es tu enfoque principal?",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InkSecondary
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        goalOptions.forEach { goal ->
+                                            val act = selectedGoal == goal
+                                            Surface(
+                                                onClick = { selectedGoal = goal },
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (act) InkPrimary else SurfaceChip,
+                                                border = if (act) null else BorderStroke(1.dp, GlassBorder),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .minimumInteractiveComponentSize()
+                                                    .testTag("intro_goal_${goal.hashCode()}")
+                                            ) {
+                                                Text(
+                                                    text = goal,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (act) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (act) OnInk else InkPrimary,
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    onClick = { step = 0 },
+                                    shape = CircleShape,
+                                    color = SurfaceChip,
+                                    border = BorderStroke(1.dp, GlassBorder),
+                                    modifier = Modifier
+                                        .weight(0.4f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("intro_back_step1_btn")
+                                ) {
+                                    Text(
+                                        "Atrás",
+                                        color = InkPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 14.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = { step = 2 },
+                                    shape = CircleShape,
+                                    color = InkPrimary,
+                                    modifier = Modifier
+                                        .weight(0.6f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("intro_next_step1_btn")
+                                ) {
+                                    Text(
+                                        "Siguiente",
+                                        color = OnInk,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 14.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            val greeting = nickname.trim().ifBlank { "amigo" }
+                            Text(
+                                text = "¡Listo, $greeting!",
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.9).sp,
+                                color = InkPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Enfoque: $selectedGoal · Moneda: ${if (preferredCurrency == "USD") "$ USD" else "S/ PEN"}",
+                                fontSize = 13.sp,
+                                color = InkSecondary,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(20.dp))
+
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        text = "Paso final: elige cómo comenzar",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InkPrimary
+                                    )
+                                    Text(
+                                        text = "Puedes explorar primero el Demo interactivo con datos de ejemplo y conectar tu cuenta de Google cuando estés listo para guardar tus finanzas reales en la nube.",
+                                        fontSize = 12.5.sp,
+                                        color = InkSecondary,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+
+                            if (!cloud.lastError.isNullOrBlank()) {
+                                Spacer(Modifier.height(14.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = AlertRedBg,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = cloud.lastError,
+                                        color = AlertRed,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(20.dp))
+
+                            // Option A: Connect Google Account
+                            Surface(
+                                onClick = { if (!isBusy) onSignInClick() },
+                                shape = CircleShape,
+                                color = InkPrimary,
+                                shadowElevation = 0.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("auth_google_sign_in_btn")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 15.dp, horizontal = 20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    if (isBusy) {
+                                        CircularProgressIndicator(
+                                            color = OnInk,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "Conectando con Google…",
+                                            color = OnInk,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "G",
+                                                color = Color(0xFF2563EB),
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = "Conectar cuenta de Google",
+                                            color = OnInk,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+
+                            // Option B: Interactive Demo Mode
+                            Surface(
+                                onClick = {
+                                    if (!isBusy) {
+                                        onEnterDemo(nickname, preferredCurrency, selectedGoal)
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = PositiveGreen.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, PositiveGreen.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("intro_enter_demo_btn")
+                            ) {
+                                Text(
+                                    text = "Explorar Demo interactivo primero",
+                                    color = PositiveGreen,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(vertical = 13.dp)
+                                )
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "← Volver a personalizar",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = InkSecondary,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable { step = 1 }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "Continuar con Google",
-                            color = OnInk,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(18.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -272,9 +600,11 @@ fun AuthSignInScreen(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Acceso seguro mediante Google & nube privada",
+                    text = "Mo Money v${com.example.data.MoMoneyUpdateChecker.currentVersionName()} · Autor: Novoa",
                     fontSize = 11.5.sp,
-                    color = InkSecondary
+                    fontWeight = FontWeight.Medium,
+                    color = InkSecondary,
+                    modifier = Modifier.testTag("intro_author_footer")
                 )
             }
         }

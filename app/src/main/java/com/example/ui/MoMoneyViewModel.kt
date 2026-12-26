@@ -64,6 +64,7 @@ enum class SyncStatus {
 enum class AuthGateStatus {
     CHECKING,
     SIGNED_OUT,
+    DEMO,
     NEEDS_SETUP,
     READY
 }
@@ -84,7 +85,9 @@ data class CloudUiState(
     val lastSyncedLabel: String = "",
     val lastError: String? = null,
     val databaseId: String = ""
-)
+) {
+    val isDemo: Boolean get() = authGate == AuthGateStatus.DEMO
+}
 
 data class WidgetSystemState(
     val notifEnabled: Boolean = false,
@@ -603,6 +606,45 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun enterDemoMode(nickname: String = "", currency: String = "PEN", mainGoal: String = "") {
+        val safeName = nickname.trim().take(32)
+        val safeCurrency = if (currency == "USD") "USD" else "PEN"
+        val demoState = createDemoState(currency = safeCurrency).copy(
+            darkMode = repository.loadDarkModePreference(),
+            userProfile = UserProfile(
+                nickname = safeName,
+                mainGoal = mainGoal.trim().take(64)
+            )
+        )
+        _state.value = demoState
+        val demoInitials = if (safeName.isNotBlank()) {
+            safeName.split(Regex("\\s+")).filter { it.isNotBlank() }.take(2)
+                .map { it.first().uppercaseChar() }.joinToString("").ifEmpty { "DM" }
+        } else "DM"
+        _cloud.value = CloudUiState(
+            user = AuthUserUiState(
+                uid = "",
+                displayName = safeName.ifBlank { "Modo Demo" },
+                email = "Prueba interactiva local",
+                initials = demoInitials
+            ),
+            status = SyncStatus.LOCAL_ONLY,
+            authGate = AuthGateStatus.DEMO,
+            databaseId = cloudRepo.currentDatabaseId()
+        )
+        closeSheet()
+        showToast(if (safeName.isNotBlank()) "Bienvenido al Demo, $safeName" else "Modo Demo activo · Explora libremente")
+    }
+
+    fun exitDemoToPresentation() {
+        _state.value = createEmptyState().copy(darkMode = repository.loadDarkModePreference())
+        _cloud.value = CloudUiState(
+            databaseId = cloudRepo.currentDatabaseId(),
+            authGate = AuthGateStatus.SIGNED_OUT
+        )
+        closeSheet()
+    }
+
     fun syncNow() {
         val user = _cloud.value.user
         if (!user.isSignedIn) {
@@ -658,6 +700,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun persistAsync(snapshot: MoMoneyState) {
+        if (_cloud.value.isDemo) return
         val uid = _cloud.value.user.uid.takeIf { it.isNotBlank() }
         persistJob?.cancel()
         persistJob = viewModelScope.launch(Dispatchers.IO) {
@@ -735,7 +778,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
     fun navigateFromIntent(screen: AppScreen) {
         closeSheet()
-        if (_cloud.value.authGate == AuthGateStatus.READY) {
+        if (_cloud.value.authGate == AuthGateStatus.READY || _cloud.value.authGate == AuthGateStatus.DEMO) {
             navigate(screen)
         } else {
             pendingLaunchScreen = screen
@@ -2300,10 +2343,11 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     fun openUpdateDownload(context: Context) {
         val current = _updateState.value as? UpdateCheckResult.UpdateAvailable ?: return
         val url = current.manifest.androidDownloadUrl.trim()
+        val fileName = MoMoneyUpdateChecker.apkDisplayFileName(current.manifest.version)
         if (url.isNotBlank() && MoMoneyUpdateChecker.openDownloadUrl(context, url)) {
-            showToast("Abriendo descarga de v${current.manifest.version}...")
+            showToast("Descargando $fileName...")
         } else {
-            showToast("Actualiza desde tu tienda o descarga el nuevo APK v${current.manifest.version} sin desinstalar.")
+            showToast("Actualiza con el archivo $fileName sin desinstalar la app.")
         }
     }
 }

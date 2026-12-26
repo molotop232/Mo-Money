@@ -70,6 +70,7 @@ object MoMoneyUpdateChecker {
 
     fun currentVersionName(): String = BuildConfig.VERSION_NAME
     fun currentVersionCode(): Int = BuildConfig.VERSION_CODE
+    fun apkDisplayFileName(version: String): String = "Mo-Money-v${version.removePrefix("v")}.apk"
 
     suspend fun checkForUpdates(manifestUrl: String): UpdateCheckResult = withContext(Dispatchers.IO) {
         val trimmed = manifestUrl.trim()

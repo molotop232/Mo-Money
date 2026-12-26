@@ -95,7 +95,11 @@ fun ProfileSyncSheet(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isSignedIn) cloud.user.displayName.ifBlank { "Cuenta Google" } else "Sin cuenta conectada",
+                    text = when {
+                        isSignedIn -> cloud.user.displayName.ifBlank { "Cuenta Google" }
+                        cloud.isDemo -> state.userProfile.nickname.ifBlank { "Modo Demo" }
+                        else -> "Sin cuenta conectada"
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = InkPrimary,
@@ -103,7 +107,11 @@ fun ProfileSyncSheet(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (isSignedIn) cloud.user.email else "Modo local automático en este dispositivo",
+                    text = when {
+                        isSignedIn -> cloud.user.email
+                        cloud.isDemo -> "Modo Demo · Conecta Google para guardar tus datos reales"
+                        else -> "Modo local automático en este dispositivo"
+                    },
                     fontSize = 12.sp,
                     color = InkSecondary,
                     maxLines = 1,

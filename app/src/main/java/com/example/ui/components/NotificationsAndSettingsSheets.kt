@@ -595,6 +595,13 @@ fun SettingsSheet(
                         fontSize = 10.5.sp,
                         color = InkSecondary
                     )
+                    Text(
+                        "Autor: Novoa",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InkSecondary,
+                        modifier = Modifier.testTag("settings_author_label")
+                    )
                 }
             }
             Box(
@@ -620,7 +627,7 @@ fun SettingsSheet(
             is UpdateCheckResult.NoManifestConfigured ->
                 "Versión local v${st.localVersion} activa. Opcionalmente enlaza tu version.json remoto abajo."
             is UpdateCheckResult.UpdateAvailable ->
-                "Disponible v${st.manifest.version}: ${st.manifest.notes.ifBlank { "Nueva versión lista para instalar sin perder datos." }}"
+                "Disponible v${st.manifest.version} (${MoMoneyUpdateChecker.apkDisplayFileName(st.manifest.version)}): ${st.manifest.notes.ifBlank { "Nueva versión lista para instalar sin perder datos." }}"
             is UpdateCheckResult.Error -> st.message
         }
         Text(
