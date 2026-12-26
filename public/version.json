@@ -1,9 +1,9 @@
 {
-  "version": "1.5.0",
-  "versionCode": 7,
+  "version": "1.5.1",
+  "versionCode": 8,
   "schemaVersion": 5,
   "buildDate": "2026-12-26",
-  "notes": "Categorías propias en Flujo/Widget/Presupuestos, alertas automáticas de pagos fijos, descuento real en S/ o $ al separar monedas, tarjeta de débito editable y temas oscuro y día con glassmorfismo optimizado.",
-  "androidDownloadUrl": "https://raw.githubusercontent.com/molotop232/Mo-Money/main/public/Mo-Money-v1.5.0.apk",
-  "pcCompanionVersion": "1.5.0"
+  "notes": "Guardado y sincronización inmediata en todas las pestañas y menús, categorías y métodos en widgets en tiempo real, y corrección de tarjetas débito/Plin/Yape.",
+  "androidDownloadUrl": "https://raw.githubusercontent.com/molotop232/Mo-Money/main/public/Mo-Money-v1.5.1.apk",
+  "pcCompanionVersion": "1.5.1"
 }

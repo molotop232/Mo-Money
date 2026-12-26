@@ -104,7 +104,7 @@ object PcCompanionTemplate {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span class="pill"><span class="dot"></span><span id="userEmail">Conectado</span></span>
-        <span class="pill" id="versionPill">v1.5.0</span>
+        <span class="pill" id="versionPill">v1.5.1</span>
         <button id="btnCheckUpdate" class="pill">Buscar actualizaciones</button>
         <button id="btnPen" class="pill active">S/ PEN</button>
         <button id="btnUsd" class="pill">$ USD</button>
@@ -364,7 +364,7 @@ object PcCompanionTemplate {
       </div>
     </div>
 
-    <footer>Mo Money · v1.5.0 · Autor: Novoa</footer>
+    <footer>Mo Money · v1.5.1 · Autor: Novoa</footer>
   </div>
 </div>
 
@@ -384,7 +384,7 @@ object PcCompanionTemplate {
   const db = getFirestore(app, ${jsString(databaseId)});
   const provider = new GoogleAuthProvider();
 
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   const SCHEMA_VERSION = 5;
   const CACHE_KEY = 'momoney_pc_state_v1';
   const DEFAULT_BUDGETS = { hogar: 1800, comida: 900, grifo: 120, compras: 500, ocio: 400, transporte: 240, suscripciones: 100 };
