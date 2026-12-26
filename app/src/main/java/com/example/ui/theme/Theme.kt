@@ -24,41 +24,41 @@ private val MoMoneyLightColorScheme = lightColorScheme(
     onSecondaryContainer = Color(0xFF116B48),
     tertiary = SavingsRose,
     onTertiary = Color.White,
-    background = Color(0xFFEDF0FA),
+    background = Color(0xFFEEF1FC),
     onBackground = Color(0xFF141418),
-    surface = Color(0xFFF7F4F9),
+    surface = Color(0xFFF7F5FA),
     onSurface = Color(0xFF141418),
-    surfaceVariant = Color(0xFFEEEAF3),
-    onSurfaceVariant = Color(0xFF5E5A66),
-    error = Color(0xFFC92A2A),
+    surfaceVariant = Color(0xFFECE9F4),
+    onSurfaceVariant = Color(0xFF4C4858),
+    error = Color(0xFFC02626),
     onError = Color.White,
     errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFFC92A2A),
-    outline = Color(0x1F141418)
+    onErrorContainer = Color(0xFFC02626),
+    outline = Color(0x28141418)
 )
 
 private val MoMoneyDarkColorScheme = darkColorScheme(
-    primary = Color(0xFFF6F5F8),
-    onPrimary = Color(0xFF0E0D12),
-    primaryContainer = Color(0xFF28202C),
-    onPrimaryContainer = Color(0xFFF6F5F8),
+    primary = Color(0xFFF8F9FC),
+    onPrimary = Color(0xFF090A0F),
+    primaryContainer = Color(0xFF24273A),
+    onPrimaryContainer = Color(0xFFF8F9FC),
     secondary = Color(0xFF6EE7B7),
     onSecondary = Color(0xFF06281C),
-    secondaryContainer = Color(0x2910B981),
+    secondaryContainer = Color(0x3810B981),
     onSecondaryContainer = Color(0xFF6EE7B7),
     tertiary = SavingsRose,
     onTertiary = Color.White,
-    background = Color(0xFF0A090D),
-    onBackground = Color(0xFFF6F5F8),
-    surface = Color(0xFF121116),
-    onSurface = Color(0xFFF6F5F8),
-    surfaceVariant = Color(0xFF1D1B24),
-    onSurfaceVariant = Color(0xFFA09CA8),
+    background = Color(0xFF05060A),
+    onBackground = Color(0xFFF8F9FC),
+    surface = Color(0xFF10121A),
+    onSurface = Color(0xFFF8F9FC),
+    surfaceVariant = Color(0xFF1D2030),
+    onSurfaceVariant = Color(0xFFB9B6C6),
     error = Color(0xFFFDA4AF),
     onError = Color(0xFF2C0B0E),
-    errorContainer = Color(0x2BF43F5E),
+    errorContainer = Color(0x38F43F5E),
     onErrorContainer = Color(0xFFFDA4AF),
-    outline = Color(0x28FFFFFF)
+    outline = Color(0x3BFFFFFF)
 )
 
 private val MoMoneyShapes = Shapes(
@@ -71,9 +71,11 @@ private val MoMoneyShapes = Shapes(
 @Composable
 fun MoMoneyTheme(
     darkMode: Boolean = false,
+    accentKey: String = "obsidian",
     content: @Composable () -> Unit
 ) {
-    MoThemeState.palette = if (darkMode) DarkMoMoneyPalette else LightMoMoneyPalette
+    MoThemeState.accentKey = accentKey
+    MoThemeState.palette = if (darkMode) adaptiveDarkMeshPalette(accentKey) else adaptiveLightMeshPalette(accentKey)
 
     val view = LocalView.current
     if (!view.isInEditMode) {

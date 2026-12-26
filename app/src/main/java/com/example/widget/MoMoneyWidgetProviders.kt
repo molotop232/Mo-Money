@@ -68,9 +68,11 @@ class MoMoneyQuickActionReceiver : BroadcastReceiver() {
                 val (amount, concept) = parsed
                 val current = repo.load(repo.loadActiveUid())
                 val defaultCat = if (isExpense) {
-                    if (current.widgetCategory in MoMoneyCategories.BUDGET_KEYS) current.widgetCategory else "comida"
+                    val expKeys = MoMoneyCategories.expenseKeys(current.customCategories)
+                    if (current.widgetCategory in expKeys) current.widgetCategory else "comida"
                 } else {
-                    "salario"
+                    val incKeys = MoMoneyCategories.incomeKeys(current.customCategories)
+                    if (current.widgetCategory in incKeys) current.widgetCategory else "salario"
                 }
                 val defaultMethod = current.widgetMethod.ifBlank { "Yape" }
 

@@ -73,15 +73,51 @@ object MoMoneyQuickRecordEngine {
         return from to to
     }
 
+    fun adjustAccountsForDelta(
+        accounts: AccountsState,
+        currency: String,
+        exchangeRate: Double,
+        everydayDeltaUsd: Double = 0.0,
+        savingsDeltaUsd: Double = 0.0,
+        investedDeltaUsd: Double = 0.0
+    ): AccountsState {
+        val rate = exchangeRate.coerceIn(0.5, 20.0)
+        if (!accounts.splitByCurrency) {
+            return accounts.copy(
+                everyday = max(0.0, accounts.everyday + everydayDeltaUsd),
+                savings = max(0.0, accounts.savings + savingsDeltaUsd),
+                invested = max(0.0, accounts.invested + investedDeltaUsd)
+            )
+        }
+        val isPen = currency == "PEN"
+        val nextEvPen = if (isPen) max(0.0, accounts.everydayPen + everydayDeltaUsd * rate) else accounts.everydayPen
+        val nextEvUsd = if (!isPen) max(0.0, accounts.everydayUsd + everydayDeltaUsd) else accounts.everydayUsd
+        val nextSavPen = if (isPen) max(0.0, accounts.savingsPen + savingsDeltaUsd * rate) else accounts.savingsPen
+        val nextSavUsd = if (!isPen) max(0.0, accounts.savingsUsd + savingsDeltaUsd) else accounts.savingsUsd
+        val nextInvPen = if (isPen) max(0.0, accounts.investedPen + investedDeltaUsd * rate) else accounts.investedPen
+        val nextInvUsd = if (!isPen) max(0.0, accounts.investedUsd + investedDeltaUsd) else accounts.investedUsd
+        return accounts.copy(
+            everydayPen = nextEvPen,
+            everydayUsd = nextEvUsd,
+            savingsPen = nextSavPen,
+            savingsUsd = nextSavUsd,
+            investedPen = nextInvPen,
+            investedUsd = nextInvUsd,
+            everyday = (nextEvPen / rate) + nextEvUsd,
+            savings = (nextSavPen / rate) + nextSavUsd,
+            invested = (nextInvPen / rate) + nextInvUsd
+        )
+    }
+
     fun applyTransactionImpact(
         st: MoMoneyState,
         tx: TransactionItem,
         sign: Double, // +1.0 apply, -1.0 revert
         touchedCards: MutableList<CreditCardItem>
     ): MoMoneyState {
-        var everyday = st.accounts.everyday
-        var savings = st.accounts.savings
-        var invested = st.accounts.invested
+        var evDelta = 0.0
+        var savDelta = 0.0
+        var invDelta = 0.0
         var cards = st.creditCards
         var goals = st.goals
         var loans = st.loans
@@ -94,18 +130,18 @@ object MoMoneyQuickRecordEngine {
         if (transferPair != null) {
             val delta = abs(tx.amount) * sign
             when (transferPair.first) {
-                "everyday" -> everyday = max(0.0, everyday - delta)
-                "savings" -> savings = max(0.0, savings - delta)
-                "invested" -> invested = max(0.0, invested - delta)
+                "everyday" -> evDelta -= delta
+                "savings" -> savDelta -= delta
+                "invested" -> invDelta -= delta
             }
             when (transferPair.second) {
-                "everyday" -> everyday = max(0.0, everyday + delta)
+                "everyday" -> evDelta += delta
                 "savings" -> {
-                    savings = max(0.0, savings + delta)
+                    savDelta += delta
                     sankey = sankey.copy(ahorro = max(0.0, sankey.ahorro + delta))
                 }
                 "invested" -> {
-                    invested = max(0.0, invested + delta)
+                    invDelta += delta
                     sankey = sankey.copy(invested = max(0.0, sankey.invested + delta))
                 }
             }
@@ -113,8 +149,8 @@ object MoMoneyQuickRecordEngine {
             // Contribution: tx.amount < 0 (everyday -> savings, goal += abs(amount))
             // Withdrawal:   tx.amount > 0 (savings -> everyday, goal -= abs(amount))
             val goalDelta = (-tx.amount) * sign
-            everyday = max(0.0, everyday + tx.amount * sign)
-            savings = max(0.0, savings + goalDelta)
+            evDelta += tx.amount * sign
+            savDelta += goalDelta
             sankey = sankey.copy(ahorro = max(0.0, sankey.ahorro + goalDelta))
             goals = goals.map { g ->
                 if (g.id == tx.goalId) {
@@ -141,9 +177,9 @@ object MoMoneyQuickRecordEngine {
         } else if (tx.resolvedType() == "transfer" && tx.cardId != null) {
             val delta = abs(tx.amount) * sign
             if (tx.account.equals("Ahorros", ignoreCase = true)) {
-                savings = max(0.0, savings - delta)
+                savDelta -= delta
             } else {
-                everyday = max(0.0, everyday - delta)
+                evDelta -= delta
             }
             val cIdx = resolveCardIndex(cards, tx.cardId, tx.account, st.activeCreditCardIdx)
             if (cIdx >= 0) {
@@ -167,10 +203,10 @@ object MoMoneyQuickRecordEngine {
                     } else card
                 }
             } else {
-                everyday = max(0.0, everyday + tx.amount * sign)
+                evDelta += tx.amount * sign
             }
         } else {
-            everyday = max(0.0, everyday + tx.amount * sign)
+            evDelta += tx.amount * sign
             if (tx.loanId != null) {
                 val payDelta = abs(tx.amount) * sign
                 loans = loans.map { l ->
@@ -182,10 +218,18 @@ object MoMoneyQuickRecordEngine {
             }
         }
 
-        val customTotal = st.accounts.customSavingsFunds.sumOf { it.amount }
-        val worth = recomputeWorthTail(st.worthData, everyday, savings, invested, customTotal)
+        val nextAccounts = adjustAccountsForDelta(
+            accounts = st.accounts,
+            currency = st.currency,
+            exchangeRate = st.exchangeRate,
+            everydayDeltaUsd = evDelta,
+            savingsDeltaUsd = savDelta,
+            investedDeltaUsd = invDelta
+        )
+        val customTotal = nextAccounts.customSavingsFunds.sumOf { it.amount }
+        val worth = recomputeWorthTail(st.worthData, nextAccounts.everyday, nextAccounts.savings, nextAccounts.invested, customTotal)
         return st.copy(
-            accounts = st.accounts.copy(everyday = everyday, savings = savings, invested = invested),
+            accounts = nextAccounts,
             creditCards = cards,
             goals = goals,
             loans = loans,
@@ -234,7 +278,12 @@ object MoMoneyQuickRecordEngine {
         val uid = repo.loadActiveUid()
         val current = repo.load(uid)
 
-        val validCats = if (isExpense) MoMoneyCategories.BUDGET_KEYS else listOf("salario", "estudio")
+        MoMoneyCategories.syncCustom(current.customCategories)
+        val validCats = if (isExpense) {
+            MoMoneyCategories.expenseKeys(current.customCategories)
+        } else {
+            MoMoneyCategories.incomeKeys(current.customCategories)
+        }
         val resolvedCat = if (categoryKey in validCats) categoryKey else validCats.first()
         val catInfo = MoMoneyCategories.get(resolvedCat)
 

@@ -82,8 +82,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CategoryInfo
+import com.example.ui.theme.ActiveAccentKey
 import com.example.ui.theme.GlassBg
-import com.example.ui.theme.GlassBgCompact
 import com.example.ui.theme.GlassBorder
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.IsDarkMode
@@ -105,6 +105,7 @@ fun MeshGradientBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = IsDarkMode
+    val accentKey = ActiveAccentKey
     val base = MeshBase
     val periwinkle = MeshPeriwinkle
     val lavender = MeshLavender
@@ -135,8 +136,8 @@ fun MeshGradientBackground(
     )
 
     Box(modifier = modifier.fillMaxSize()) {
-        androidx.compose.runtime.key(isDark) {
-            // Single lightweight GPU draw pass replacing 6 stacked full-screen Box layers
+        androidx.compose.runtime.key(isDark, accentKey) {
+            // Single lightweight GPU draw pass rendering adaptive nocturnal aurora & vignette depth
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -145,42 +146,64 @@ fun MeshGradientBackground(
                         val h = size.height
                         val maxDim = maxOf(w, h)
                         val baseBrush = Brush.verticalGradient(
-                            if (isDark) listOf(Color(0xFF141114), base, Color(0xFF0E0C13))
-                            else listOf(base, Color(0xFFF3ECF6), Color(0xFFE6EEFA))
+                            if (isDark) listOf(Color(0xFF0A0C14), base, Color(0xFF070910))
+                            else listOf(Color(0xFFF6F7FD), base, Color(0xFFEDF2FC))
                         )
-                        val c1 = if (isDark) Offset(w * 0.44f, h * 0.06f) else Offset(w * 0.14f, h * 0.10f)
-                        val r1 = maxDim * (if (isDark) 0.58f else 0.56f)
+                        val c1 = if (isDark) Offset(w * 0.42f, h * 0.08f) else Offset(w * 0.14f, h * 0.10f)
+                        val r1 = maxDim * (if (isDark) 0.64f else 0.56f)
                         val b1 = Brush.radialGradient(
-                            listOf(periwinkle.copy(alpha = if (isDark) 0.92f else 0.95f), Color.Transparent),
+                            listOf(periwinkle.copy(alpha = if (isDark) 0.94f else 0.95f), Color.Transparent),
                             c1, r1
                         )
-                        val c2 = if (isDark) Offset(w * 0.16f, h * 0.24f) else Offset(w * 0.54f, h * 0.16f)
-                        val r2 = maxDim * 0.54f
+                        val c2 = if (isDark) Offset(w * 0.14f, h * 0.28f) else Offset(w * 0.54f, h * 0.16f)
+                        val r2 = maxDim * (if (isDark) 0.58f else 0.54f)
                         val b2 = Brush.radialGradient(
-                            listOf(peach.copy(alpha = if (isDark) 0.85f else 0.96f), Color.Transparent),
+                            listOf(peach.copy(alpha = if (isDark) 0.88f else 0.96f), Color.Transparent),
                             c2, r2
                         )
-                        val c3 = Offset(w * 0.82f, h * 0.50f)
-                        val r3 = maxDim * 0.58f
+                        val c3 = Offset(w * 0.84f, h * 0.48f)
+                        val r3 = maxDim * (if (isDark) 0.62f else 0.58f)
                         val b3 = Brush.radialGradient(
-                            listOf(blush.copy(alpha = if (isDark) 0.86f else 0.92f), Color.Transparent),
+                            listOf(blush.copy(alpha = if (isDark) 0.88f else 0.92f), Color.Transparent),
                             c3, r3
                         )
-                        val c4 = Offset(w * 0.14f, h * 0.80f)
-                        val r4 = maxDim * 0.60f
+                        val c4 = Offset(w * 0.14f, h * 0.78f)
+                        val r4 = maxDim * (if (isDark) 0.64f else 0.60f)
                         val b4 = Brush.radialGradient(
-                            listOf(sky.copy(alpha = if (isDark) 0.90f else 0.92f), Color.Transparent),
+                            listOf(sky.copy(alpha = if (isDark) 0.92f else 0.92f), Color.Transparent),
                             c4, r4
                         )
                         val c5 = Offset(w * 0.78f, h * 0.88f)
-                        val r5 = maxDim * 0.56f
+                        val r5 = maxDim * (if (isDark) 0.60f else 0.56f)
                         val b5 = Brush.radialGradient(
                             listOf(
-                                (if (isDark) lavender else orchid).copy(alpha = if (isDark) 0.88f else 0.90f),
+                                (if (isDark) lavender else orchid).copy(alpha = if (isDark) 0.90f else 0.90f),
                                 Color.Transparent
                             ),
                             c5, r5
                         )
+                        val darkContrastVeil = if (isDark) {
+                            Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.65f to Color(0x2805060A),
+                                    1.00f to Color(0x70030408)
+                                ),
+                                center = Offset(w * 0.5f, h * 0.42f),
+                                radius = maxDim * 0.88f
+                            )
+                        } else null
+                        val lightGlowVeil = if (!isDark) {
+                            Brush.radialGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color(0x42FFFFFF),
+                                    0.58f to Color(0x18FFFFFF),
+                                    1.00f to Color.Transparent
+                                ),
+                                center = Offset(w * 0.5f, h * 0.16f),
+                                radius = maxDim * 0.72f
+                            )
+                        } else null
                         onDrawBehind {
                             val a = driftA
                             val b = driftB
@@ -203,6 +226,12 @@ fun MeshGradientBackground(
                             withTransform({
                                 translate(left = w * (-0.09f * b), top = h * (-0.07f * a))
                             }) { drawCircle(brush = b5, center = c5, radius = r5) }
+                            if (darkContrastVeil != null) {
+                                drawRect(brush = darkContrastVeil)
+                            }
+                            if (lightGlowVeil != null) {
+                                drawRect(brush = lightGlowVeil)
+                            }
                         }
                     }
             )
@@ -221,32 +250,133 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    // Editorial frosted glass window style matching Light & Dark reference overview screenshots:
-    // soft translucent wash revealing the atmospheric gradient beneath + crisp 1dp hairline rim.
+    // Editorial frosted glass window:
+    // - Dark Mode: multi-layered smoked obsidian depth, outer ambient lift, inner specular bloom,
+    //   bottom depth shadow, and directional beveled glass rim border.
+    // - Light Mode: multi-layered milky-crystal glass depth, soft indigo-tinted lift, top
+    //   specular sheen, subtle bottom depth shadow, and directional pearl bevel rim.
     val isDark = IsDarkMode
-    val cardModifier = modifier
+    val usesDefaultRim = borderColor == GlassBorder
+    val baseMod = if (isDark) {
+        modifier.shadow(
+            elevation = 10.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.65f),
+            spotColor = Color.Black.copy(alpha = 0.55f)
+        )
+    } else {
+        modifier.shadow(
+            elevation = 8.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color(0xFF4338CA).copy(alpha = 0.08f),
+            spotColor = Color(0xFF1E1B4B).copy(alpha = 0.07f)
+        )
+    }
+
+    val cardModifier = baseMod
         .clip(shape)
         .drawWithCache {
-            val windowWash = Brush.verticalGradient(
-                colors = if (isDark) {
-                    listOf(
-                        backgroundColor.copy(alpha = (backgroundColor.alpha + 0.08f).coerceAtMost(0.92f)),
+            val h = size.height.coerceAtLeast(1f)
+            val windowWash = if (isDark) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        backgroundColor.copy(alpha = (backgroundColor.alpha + 0.10f).coerceAtMost(0.92f)),
                         backgroundColor,
-                        backgroundColor.copy(alpha = (backgroundColor.alpha - 0.06f).coerceAtLeast(0.42f))
-                    )
-                } else {
-                    listOf(
-                        backgroundColor.copy(alpha = (backgroundColor.alpha + 0.14f).coerceAtMost(0.84f)),
+                        Color(0xFF0A0C12).copy(alpha = (backgroundColor.alpha + 0.06f).coerceAtMost(0.88f))
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, h)
+                )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        backgroundColor.copy(alpha = (backgroundColor.alpha + 0.16f).coerceAtMost(0.92f)),
                         backgroundColor,
-                        backgroundColor.copy(alpha = (backgroundColor.alpha - 0.08f).coerceAtLeast(0.34f))
-                    )
-                }
-            )
+                        backgroundColor.copy(alpha = (backgroundColor.alpha - 0.06f).coerceAtLeast(0.46f))
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, h)
+                )
+            }
+            val topSpecularBloom = if (isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.085f),
+                        Color(0xFF93A8FF).copy(alpha = 0.025f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = h * 0.42f
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = h * 0.38f
+                )
+            }
+            val bottomInnerShadow = if (isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.24f)
+                    ),
+                    startY = h * 0.72f,
+                    endY = h
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFCBD5E1).copy(alpha = 0.14f)
+                    ),
+                    startY = h * 0.78f,
+                    endY = h
+                )
+            }
             onDrawBehind {
                 drawRect(brush = windowWash)
+                drawRect(brush = topSpecularBloom)
+                drawRect(brush = bottomInnerShadow)
             }
         }
-        .border(width = 1.dp, color = borderColor, shape = shape)
+        .let { m ->
+            if (isDark && usesDefaultRim) {
+                m.border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x54FFFFFF),
+                            Color(0x229DB4FF),
+                            Color(0x14FFFFFF),
+                            Color(0x30FFFFFF)
+                        )
+                    ),
+                    shape = shape
+                )
+            } else if (!isDark && usesDefaultRim) {
+                m.border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFFFFFFF),
+                            Color(0xE0FFFFFF),
+                            Color(0x99FFFFFF),
+                            Color(0xD8E2E8F0)
+                        )
+                    ),
+                    shape = shape
+                )
+            } else {
+                m.border(width = 1.dp, color = borderColor, shape = shape)
+            }
+        }
         .let { m -> if (onClick != null) m.clickable(onClick = onClick) else m }
         .padding(contentPadding)
 
@@ -266,20 +396,38 @@ fun GlassCompactTile(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val isDark = IsDarkMode
-    val fill = when {
-        selected -> if (isDark) Color(0x36FFFFFF) else Color(0xCCFFFFFF)
-        isPressed -> if (isDark) Color(0x28FFFFFF) else Color(0xAAFFFFFF)
-        else -> GlassBgCompact
+    val fillBrush = when {
+        selected -> if (isDark) {
+            Brush.verticalGradient(listOf(Color(0x42FFFFFF), Color(0x24FFFFFF)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xF5FFFFFF), Color(0xDCFFFFFF)))
+        }
+        isPressed -> if (isDark) {
+            Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x1CFFFFFF)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xD4FFFFFF), Color(0xAEFFFFFF)))
+        }
+        else -> if (isDark) {
+            Brush.verticalGradient(listOf(Color(0xB8212536), Color(0x96141724)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xC8FFFFFF), Color(0x92FFFFFF)))
+        }
     }
-    val rim = when {
-        selected -> InkPrimary.copy(alpha = if (isDark) 0.45f else 0.30f)
-        else -> GlassBorder.copy(alpha = if (isDark) 0.85f else 0.90f)
+    val rimBrush = when {
+        selected -> Brush.linearGradient(
+            listOf(
+                InkPrimary.copy(alpha = if (isDark) 0.62f else 0.35f),
+                InkPrimary.copy(alpha = if (isDark) 0.25f else 0.16f)
+            )
+        )
+        isDark -> Brush.linearGradient(listOf(Color(0x4AFFFFFF), Color(0x18FFFFFF)))
+        else -> Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xA6CBD5E1)))
     }
 
     val tileMod = modifier
         .clip(shape)
-        .background(fill)
-        .border(width = if (selected) 1.2.dp else 1.dp, color = rim, shape = shape)
+        .background(fillBrush)
+        .border(width = if (selected) 1.2.dp else 1.dp, brush = rimBrush, shape = shape)
         .let { m ->
             if (onClick != null) {
                 m.liquidGlassClickable(

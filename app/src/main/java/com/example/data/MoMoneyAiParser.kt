@@ -246,7 +246,7 @@ object MoMoneyAiParser {
             if (isExpense) "Compra con boleta" else "Ingreso registrado"
         }.take(60)
         val rawCat = json.optString("category", "comida").trim().lowercase()
-        val validCats = if (isExpense) MoMoneyCategories.BUDGET_KEYS else listOf("salario", "estudio", "prestamo")
+        val validCats = if (isExpense) MoMoneyCategories.expenseKeys(state.customCategories) else MoMoneyCategories.incomeKeys(state.customCategories)
         val resolvedCat = if (rawCat in validCats) rawCat else validCats.first()
 
         val rawDate = json.optString("dateISO", "").trim()

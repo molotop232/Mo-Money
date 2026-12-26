@@ -567,11 +567,12 @@ object MoMoneyCalculations {
         val totalIn = salario + estudio
         val ahorro = state.sankeyAllocations.ahorro
         val invested = state.sankeyAllocations.invested
-        val totalExpenses = MoMoneyCategories.BUDGET_KEYS.sumOf { spent[it] ?: 0.0 }
+        val expenseKeys = MoMoneyCategories.expenseKeys(state.customCategories)
+        val totalExpenses = expenseKeys.sumOf { spent[it] ?: 0.0 }
         val disponible = max(0.0, totalIn - totalExpenses - ahorro - invested)
 
         val outputs = LinkedHashMap<String, Double>()
-        MoMoneyCategories.BUDGET_KEYS.forEach { outputs[it] = spent[it] ?: 0.0 }
+        expenseKeys.forEach { outputs[it] = spent[it] ?: 0.0 }
         outputs["ahorro"] = ahorro
         outputs["invested"] = invested
         outputs["disponible"] = disponible

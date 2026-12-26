@@ -8,6 +8,7 @@ import kotlin.math.roundToInt
 enum class AlertKind {
     LOAN_DUE,
     SUBSCRIPTION_DUE,
+    RECURRING_DUE,
     BUDGET_LIMIT,
     CREDIT_CARD_DUE
 }
@@ -216,6 +217,43 @@ object MoMoneyAlertEngine {
                         subtitle = subtitle,
                         amountLabel = MoMoneyCalculations.formatMoney(state, card.balance, showCents = showCents),
                         targetScreen = AppScreen.CARDS,
+                        daysRemaining = diffDays
+                    )
+                }
+            }
+        }
+
+        // 5. Sueldos y pagos fijos pendientes o próximos (1–2 días antes, hoy o atrasados)
+        if (profile.alertSubscriptionsDue && state.recurringRules.isNotEmpty()) {
+            val monthKey = todayIso.take(7)
+            val todayDay = todayIso.drop(8).take(2).toIntOrNull() ?: MoMoneyCalculations.currentDayOfMonth()
+            val maxDayInMonth = MoMoneyCalculations.daysInYearMonth(monthKey)
+            state.recurringRules.forEach { rule ->
+                if (!rule.active || rule.lastAppliedMonth == monthKey) return@forEach
+                val dueDay = rule.dayOfMonth.coerceIn(1, maxDayInMonth)
+                val diffDays = dueDay - todayDay
+                if (diffDays <= 2) {
+                    val (badge, severity) = when {
+                        diffDays < 0 -> "Pendiente hace ${-diffDays}d" to AlertSeverity.CRITICAL
+                        diffDays == 0 -> "Hoy" to AlertSeverity.CRITICAL
+                        diffDays == 1 -> "En 1 día" to AlertSeverity.URGENT
+                        else -> "En 2 días" to AlertSeverity.WARNING
+                    }
+                    val kindLabel = if (rule.isIncome) "Ingreso fijo" else "Pago fijo"
+                    val subtitle = when {
+                        diffDays <= 0 -> "Confírmalo en Inicio con un toque · ${rule.account}"
+                        diffDays == 1 -> "Programado para mañana (día $dueDay) · ${rule.account}"
+                        else -> "Programado en 2 días (día $dueDay) · ${rule.account}"
+                    }
+                    alerts += SmartAlertItem(
+                        key = "rec:${rule.id}:$monthKey:$diffDays",
+                        kind = AlertKind.RECURRING_DUE,
+                        severity = severity,
+                        badge = badge,
+                        title = "$kindLabel · ${rule.title}",
+                        subtitle = subtitle,
+                        amountLabel = "${if (rule.isIncome) "+" else "−"}${MoMoneyCalculations.formatMoney(state, rule.amount, showCents = showCents)}",
+                        targetScreen = AppScreen.HOME,
                         daysRemaining = diffDays
                     )
                 }

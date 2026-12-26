@@ -3,7 +3,7 @@ package com.example.data
 /**
  * Generates a standalone PC web companion HTML file wired dynamically to the active Firebase project
  * and named Firestore database for real-time Android <-> PC financial monitoring across all collections
- * (including v1.4.0 features: Yape/Plin debit wallet, S/ & $ split balances, custom categories,
+ * (including v1.5.0 features: Yape/Plin debit wallet + editable bank/last4/expiry, S/ & $ split balances with real deltas, custom categories,
  * recurring rules with 1-click confirmation, and month-over-month comparison).
  */
 object PcCompanionTemplate {
@@ -104,7 +104,7 @@ object PcCompanionTemplate {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span class="pill"><span class="dot"></span><span id="userEmail">Conectado</span></span>
-        <span class="pill" id="versionPill">v1.4.0</span>
+        <span class="pill" id="versionPill">v1.5.0</span>
         <button id="btnCheckUpdate" class="pill">Buscar actualizaciones</button>
         <button id="btnPen" class="pill active">S/ PEN</button>
         <button id="btnUsd" class="pill">$ USD</button>
@@ -350,9 +350,10 @@ object PcCompanionTemplate {
       <div class="glass" style="margin-bottom:16px;">
         <div class="row" style="margin-bottom:12px;flex-wrap:wrap;">
           <h3 style="margin:0;">Tarjeta de débito principal</h3>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button id="btnWalletYape" class="pill">Yape</button>
             <button id="btnWalletPlin" class="pill">Plin</button>
+            <button id="btnEditDebit" class="pill">Editar datos</button>
           </div>
         </div>
         <div id="debitCardBox"></div>
@@ -363,7 +364,7 @@ object PcCompanionTemplate {
       </div>
     </div>
 
-    <footer>Mo Money · v1.4.0 · Autor: Novoa</footer>
+    <footer>Mo Money · v1.5.0 · Autor: Novoa</footer>
   </div>
 </div>
 
@@ -383,7 +384,7 @@ object PcCompanionTemplate {
   const db = getFirestore(app, ${jsString(databaseId)});
   const provider = new GoogleAuthProvider();
 
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.5.0';
   const SCHEMA_VERSION = 5;
   const CACHE_KEY = 'momoney_pc_state_v1';
   const DEFAULT_BUDGETS = { hogar: 1800, comida: 900, grifo: 120, compras: 500, ocio: 400, transporte: 240, suscripciones: 100 };
@@ -483,8 +484,29 @@ object PcCompanionTemplate {
       base.recurringRules = Array.isArray(base.recurringRules) ? base.recurringRules : [];
     }
     base.debitWallet = base.debitWallet === 'plin' ? 'plin' : 'yape';
+    base.debitBank = (base.debitBank || 'Banco principal').slice(0, 60);
+    base.debitLast4 = /^\d{4}$/.test(String(base.debitLast4 || '')) ? String(base.debitLast4) : '4821';
+    base.debitExpiry = String(base.debitExpiry || '').slice(0, 8);
     base.schemaVersion = SCHEMA_VERSION;
     return base;
+  }
+
+  function everydayDeltaPatch(deltaUsd) {
+    const rate = Math.min(20, Math.max(0.5, Number(cfg?.exchangeRate || 3.49)));
+    const savings = Number(cfg?.savings || 0);
+    const invested = Number(cfg?.invested || 0);
+    if (!cfg?.splitByCurrency) {
+      const ev = Math.max(0, Number(cfg?.everyday || 0) + deltaUsd);
+      return { everyday: ev, worthData: recomputeWorth(ev, savings, invested), updatedAt: serverTimestamp() };
+    }
+    const isPen = (cfg?.currency || 'PEN') === 'PEN';
+    const nextPen = isPen ? Math.max(0, Number(cfg?.everydayPen || 0) + deltaUsd * rate) : Number(cfg?.everydayPen || 0);
+    const nextUsd = !isPen ? Math.max(0, Number(cfg?.everydayUsd || 0) + deltaUsd) : Number(cfg?.everydayUsd || 0);
+    const ev = (nextPen / rate) + nextUsd;
+    return {
+      everydayPen: nextPen, everydayUsd: nextUsd, everyday: ev,
+      worthData: recomputeWorth(ev, savings, invested), updatedAt: serverTimestamp()
+    };
   }
 
   function loadLocalCache() {
@@ -663,10 +685,7 @@ object PcCompanionTemplate {
           });
         }
       } else if (t.txType !== 'transfer') {
-        await updateDoc(doc(db, 'users', user.uid), {
-          everyday: Math.max(0, Number(cfg.everyday || 0) - Number(t.amount || 0)),
-          updatedAt: serverTimestamp()
-        });
+        await updateDoc(doc(db, 'users', user.uid), everydayDeltaPatch(-Number(t.amount || 0)));
       }
     };
     act.appendChild(del);
@@ -901,8 +920,7 @@ object PcCompanionTemplate {
             });
             await updateDoc(doc(db, 'users', user.uid), {
               recurringRules: next,
-              everyday: Math.max(0, everyday + signedAmt),
-              updatedAt: serverTimestamp()
+              ...everydayDeltaPatch(signedAmt)
             });
           };
           const skipBtn = el('button', { className: 'btn-sm' }, 'Omitir');
@@ -961,7 +979,7 @@ object PcCompanionTemplate {
               const c = cards.find(x => x._docId === s.cardId);
               if (c) await updateDoc(doc(db, 'users', user.uid, 'creditCards', c._docId), { balance: Number(c.balance || 0) + Number(s.amount || 0), updatedAt: serverTimestamp() });
             } else {
-              await updateDoc(doc(db, 'users', user.uid), { everyday: Math.max(0, everyday - Number(s.amount || 0)), updatedAt: serverTimestamp() });
+              await updateDoc(doc(db, 'users', user.uid), everydayDeltaPatch(-Number(s.amount || 0)));
             }
           };
           actTd.appendChild(payBtn);
@@ -1062,8 +1080,7 @@ object PcCompanionTemplate {
             notes: l.note || '', subscriptionFlag: false, subscriptionId: '', cardId: '', goalId: '', loanId: l._docId,
             createdAt: serverTimestamp(), updatedAt: serverTimestamp()
           });
-          const newEv = Math.max(0, everyday + signedDelta);
-          await updateDoc(doc(db, 'users', user.uid), { everyday: newEv, worthData: recomputeWorth(newEv, savings, invested), updatedAt: serverTimestamp() });
+          await updateDoc(doc(db, 'users', user.uid), everydayDeltaPatch(signedDelta));
         };
         const settleBtn = el('button', { className: 'btn-sm' }, 'Pagado');
         settleBtn.onclick = () => user && updateDoc(doc(db, 'users', user.uid, 'loans', l._docId), { paid: Number(l.amount || 0), settled: true, updatedAt: serverTimestamp() });
@@ -1073,20 +1090,34 @@ object PcCompanionTemplate {
       lbox.appendChild(row);
     });
 
-    // Debit Card with Yape / Plin affiliation
+    // Debit Card with Yape / Plin affiliation and editable metadata (no full number or CVV)
     const dbox = document.getElementById('debitCardBox');
     clear(dbox);
+    const debitBank = cfg?.debitBank || 'Banco principal';
+    const debitLast4 = /^\d{4}$/.test(String(cfg?.debitLast4 || '')) ? String(cfg.debitLast4) : '4821';
+    const debitExpiry = cfg?.debitExpiry || '—';
     const dVis = el('div', { className: 'card-vis ' + (isPlin ? 'card-debit-plin' : 'card-debit-yape'), style: cfg?.debitFrozen ? 'opacity:0.6;' : '' });
     const dTop = el('div', { className: 'row' });
     dTop.append(
-      el('span', { style: 'font-size:13px;opacity:0.85;' }, 'Mo Débito Diario · Afiliada a ' + walletName),
+      el('span', { style: 'font-size:13px;opacity:0.9;font-weight:600;' }, debitBank + ' · Afiliada a ' + walletName),
       el('span', { className: 'badge', style: 'background:' + (isPlin ? '#007FC6' : '#742284') + ';color:#fff;' }, walletName.toUpperCase())
     );
+    const dFoot = el('div', { className: 'row', style: 'margin-top:8px;align-items:flex-end;' });
+    const dBal = el('div');
+    dBal.append(
+      el('div', { style: 'font-size:10px;opacity:0.65;' }, 'SALDO DISPONIBLE (' + walletName.toUpperCase() + ' & DÉBITO)'),
+      el('div', { style: 'font-size:19px;font-weight:700;' }, fmt(everyday))
+    );
+    const dExp = el('div', { style: 'text-align:right;' });
+    dExp.append(
+      el('div', { style: 'font-size:10px;opacity:0.6;' }, 'VENCE'),
+      el('div', { style: 'font-size:13px;font-weight:600;' }, debitExpiry)
+    );
+    dFoot.append(dBal, dExp);
     dVis.append(
       dTop,
-      el('div', { style: 'font-size:19px;letter-spacing:2px;margin:16px 0;' }, '•••• •••• •••• 4821'),
-      el('div', { style: 'font-size:11px;opacity:0.65;' }, 'SALDO DISPONIBLE (' + walletName.toUpperCase() + ' & DÉBITO)'),
-      el('div', { style: 'font-size:19px;font-weight:700;' }, fmt(everyday))
+      el('div', { style: 'font-size:19px;letter-spacing:2px;margin:16px 0;' }, '•••• •••• •••• ' + debitLast4),
+      dFoot
     );
     dbox.appendChild(dVis);
 
@@ -1144,6 +1175,23 @@ object PcCompanionTemplate {
   document.getElementById('btnNextMonth').onclick = () => { activeYm = shiftYm(activeYm, 1); render(); };
   document.getElementById('btnWalletYape').onclick = () => user && cfg && updateDoc(doc(db, 'users', user.uid), { debitWallet: 'yape', updatedAt: serverTimestamp() });
   document.getElementById('btnWalletPlin').onclick = () => user && cfg && updateDoc(doc(db, 'users', user.uid), { debitWallet: 'plin', updatedAt: serverTimestamp() });
+  document.getElementById('btnEditDebit').onclick = async () => {
+    if (!user || !cfg) return;
+    const bank = prompt('Banco o entidad:', cfg.debitBank || 'Banco principal');
+    if (bank === null) return;
+    const last4Raw = prompt('Últimos 4 dígitos (no ingreses el número completo):', cfg.debitLast4 || '4821');
+    if (last4Raw === null) return;
+    const digits = last4Raw.replace(/\D/g, '');
+    const last4 = digits.length >= 4 ? digits.slice(-4) : (cfg.debitLast4 || '4821');
+    const expiry = prompt('Fecha de vencimiento opcional (MM/AA):', cfg.debitExpiry || '');
+    if (expiry === null) return;
+    await updateDoc(doc(db, 'users', user.uid), {
+      debitBank: (bank.trim() || 'Banco principal').slice(0, 60),
+      debitLast4: last4,
+      debitExpiry: expiry.trim().slice(0, 8),
+      updatedAt: serverTimestamp()
+    });
+  };
 
   document.getElementById('btnToggleAccounts').onclick = () => {
     const box = document.getElementById('editAccountsBox');
@@ -1269,7 +1317,7 @@ object PcCompanionTemplate {
       budgetLimits: { hogar: 1800, comida: 900, grifo: 120, compras: 500, ocio: 400, transporte: 240, suscripciones: 100 },
       worthData: [0, 0],
       whatIfFlightsMarch: false, whatIfTenLessDay: false, whatIfStopGym: false, whatIfNoStudioWork: false,
-      debitFrozen: false, debitWallet: 'yape', schemaVersion: SCHEMA_VERSION, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+      debitFrozen: false, debitWallet: 'yape', debitBank: 'Banco principal', debitLast4: '4821', debitExpiry: '', schemaVersion: SCHEMA_VERSION, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
     });
   };
   document.getElementById('btnAdd').onclick = async () => {
@@ -1306,10 +1354,7 @@ object PcCompanionTemplate {
         });
       }
     } else {
-      await updateDoc(doc(db, 'users', user.uid), {
-        everyday: Math.max(0, Number(cfg.everyday || 0) + baseUsd),
-        updatedAt: serverTimestamp()
-      });
+      await updateDoc(doc(db, 'users', user.uid), everydayDeltaPatch(baseUsd));
     }
     document.getElementById('fAmount').value = '';
     document.getElementById('fName').value = '';

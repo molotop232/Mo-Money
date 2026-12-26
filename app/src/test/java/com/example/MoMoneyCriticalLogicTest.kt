@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AccountsState
 import com.example.data.AlertKind
 import com.example.data.AlertSeverity
+import com.example.data.AppScreen
 import com.example.data.CreditCardItem
+import com.example.data.CustomCategory
 import com.example.data.GoalItem
 import com.example.data.LoanItem
 import com.example.data.MoMoneyAlertEngine
@@ -14,6 +16,7 @@ import com.example.data.MoMoneyQuickRecordEngine
 import com.example.data.MoMoneyRepository
 import com.example.data.MoMoneyState
 import com.example.data.MoMoneyStateMigration
+import com.example.data.RecurringRule
 import com.example.data.SubscriptionItem
 import com.example.data.TransactionItem
 import com.example.data.UserProfile
@@ -346,4 +349,102 @@ class MoMoneyCriticalLogicTest {
         assertTrue(migratedLatest.userProfile.discreetMode)
         assertTrue(migratedLatest.userProfile.biometricLockEnabled)
     }
+
+    @Test
+    fun v150_customCategoriesInFlow_recurringAlerts_andSplitCurrencyBalances() {
+        val customCat = CustomCategory(id = "mascotas", label = "Mascotas", colorHex = 0xFF10B981L, isIncome = false)
+        val ym = MoMoneyCalculations.currentYearMonth()
+        val today = MoMoneyCalculations.todayIso()
+        val dueDay = MoMoneyCalculations.currentDayOfMonth()
+
+        val state = createEmptyState(
+            currency = "PEN",
+            exchangeRate = 3.50,
+            userProfile = UserProfile(alertSubscriptionsDue = true)
+        ).copy(
+            accounts = AccountsState(
+                splitByCurrency = true,
+                everydayPen = 350.0, // = 100 USD
+                everydayUsd = 50.0,  // total = 150 USD
+                everyday = 150.0
+            ),
+            customCategories = listOf(customCat),
+            transactions = listOf(
+                TransactionItem(
+                    id = 9001L,
+                    name = "Veterinaria",
+                    cat = "mascotas",
+                    dateISO = "$ym-01",
+                    time = "10:00",
+                    amount = -20.0, // S/ 70 at TC 3.50
+                    account = "Débito •• 4821",
+                    txType = "expense"
+                )
+            ),
+            recurringRules = listOf(
+                RecurringRule(
+                    id = "rec-1",
+                    title = "Alquiler",
+                    isIncome = false,
+                    amount = 300.0,
+                    categoryId = "hogar",
+                    account = "Débito •• 4821",
+                    dayOfMonth = dueDay,
+                    lastAppliedMonth = "",
+                    active = true
+                )
+            )
+        )
+
+        // 1. Flow includes custom category spending
+        val flow = MoMoneyCalculations.getFlowStats(state, ym)
+        assertEquals(20.0, flow.outputs["mascotas"] ?: 0.0, 0.001)
+        assertEquals(20.0, flow.totalExpenses, 0.001)
+
+        // 2. Alert engine emits RECURRING_DUE for pending recurring rule due today
+        val alerts = MoMoneyAlertEngine.evaluateAlerts(state)
+        assertTrue(alerts.any { it.kind == AlertKind.RECURRING_DUE && it.targetScreen == AppScreen.HOME })
+
+        // 3. Real PEN/USD adjustment when splitByCurrency = true
+        val touched = mutableListOf<CreditCardItem>()
+        val afterPenExp = MoMoneyQuickRecordEngine.applyTransactionImpact(
+            state,
+            TransactionItem(
+                id = 9002L,
+                name = "Compra soles",
+                cat = "comida",
+                dateISO = today,
+                time = "12:00",
+                amount = -20.0, // S/ 70 at TC 3.50
+                account = "Yape",
+                txType = "expense"
+            ),
+            +1.0,
+            touched
+        )
+        assertEquals(280.0, afterPenExp.accounts.everydayPen, 0.01)
+        assertEquals(50.0, afterPenExp.accounts.everydayUsd, 0.01)
+        assertEquals(130.0, afterPenExp.accounts.everyday, 0.01)
+
+        // Switch to USD and verify USD bucket updates independently
+        val afterUsdExp = MoMoneyQuickRecordEngine.applyTransactionImpact(
+            afterPenExp.copy(currency = "USD"),
+            TransactionItem(
+                id = 9003L,
+                name = "Compra dólares",
+                cat = "compras",
+                dateISO = today,
+                time = "12:05",
+                amount = -15.0,
+                account = "Yape",
+                txType = "expense"
+            ),
+            +1.0,
+            touched
+        )
+        assertEquals(280.0, afterUsdExp.accounts.everydayPen, 0.01)
+        assertEquals(35.0, afterUsdExp.accounts.everydayUsd, 0.01)
+        assertEquals(115.0, afterUsdExp.accounts.everyday, 0.01)
+    }
 }
+

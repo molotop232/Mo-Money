@@ -890,8 +890,8 @@ fun AlertsSettingsSection(
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Suscripciones (1–2 días antes)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
-                    Text("Recordatorio previo a renovaciones pendientes", fontSize = 10.sp, color = InkSecondary)
+                    Text("Suscripciones y pagos fijos (1–2 días antes)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary)
+                    Text("Recordatorio de renovaciones, sueldos y pagos fijos", fontSize = 10.sp, color = InkSecondary)
                 }
                 IosSwitch(
                     checked = profile.alertSubscriptionsDue,

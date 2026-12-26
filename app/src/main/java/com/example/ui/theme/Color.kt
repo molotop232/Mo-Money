@@ -42,68 +42,142 @@ data class MoMoneyPalette(
 val LightMoMoneyPalette = MoMoneyPalette(
     isDark = false,
     inkPrimary = Color(0xFF141418),
-    inkSecondary = Color(0xFF5E5A66),
-    inkMuted = Color(0xFF8C8894),
+    inkSecondary = Color(0xFF4C4858),
+    inkMuted = Color(0xFF6B677A),
     onInk = Color(0xFFFFFFFF),
-    glassBg = Color(0x78FFFFFF),        // ~47% softly frosted window showing pastel mesh beneath
-    glassBgStrong = Color(0xB3FFFFFF),  // ~70%
-    glassBgCompact = Color(0x66FFFFFF), // ~40% inner nested pills
-    glassBorder = Color(0xD6FFFFFF),    // Crisp pearl white window edge
-    glassDockBg = Color(0x47FFFFFF),    // Preserves clear Liquid Glass dock base
-    surfaceChip = Color(0x88FFFFFF),    // ~53% translucent chips/inputs
-    sheetBg = Color(0xFFF7F4F9),
-    trackBg = Color(0x14141418),
-    meshBase = Color(0xFFEDF0FA),       // Airy ice-periwinkle base
-    meshPeriwinkle = Color(0xFFD2DDFB), // Soft lavender-blue (top-left)
-    meshLavender = Color(0xFFECDAF4),   // Delicate orchid-lavender
-    meshPeach = Color(0xFFF9E2CE),      // Warm sunlit peach-apricot (upper-center)
-    meshBlush = Color(0xFFF8D6E6),      // Soft petal rose-blush (center-right)
-    meshSky = Color(0xFFD6E6FC),        // Cool sky mist (lower-left)
-    meshOrchid = Color(0xFFEEDBF5),     // Pastel lilac-pink swirl (bottom-right)
-    positiveGreen = Color(0xFF116B48),
-    positiveGreenBg = Color(0xB8CCF5E2),
-    alertRed = Color(0xFFC92A2A),
-    alertRedBg = Color(0xBDFEE2E2)
+    glassBg = Color(0x9EFFFFFF),        // ~62% luminous milky frosted glass with crisp text readability
+    glassBgStrong = Color(0xCCFFFFFF),  // ~80%
+    glassBgCompact = Color(0x8FFFFFFF), // ~56% inner nested frosted tiles
+    glassBorder = Color(0xEBFFFFFF),    // Crisp pearl white window edge
+    glassDockBg = Color(0x47FFFFFF),    // Preserves top/bottom Liquid Glass bar style
+    surfaceChip = Color(0xADFFFFFF),    // ~68% readable translucent chips/inputs
+    sheetBg = Color(0xFFF7F5FA),
+    trackBg = Color(0x1C141418),
+    meshBase = Color(0xFFEEF1FC),       // Airy ice-periwinkle base
+    meshPeriwinkle = Color(0xFFC9D7FC), // Crisp pastel periwinkle (top-left)
+    meshLavender = Color(0xFFE7D3F5),   // Delicate orchid-lavender
+    meshPeach = Color(0xFFFBDCC4),      // Warm sunlit peach-apricot (upper-center)
+    meshBlush = Color(0xFFF7CEE2),      // Soft petal rose-blush (center-right)
+    meshSky = Color(0xFFCCE1FD),        // Cool sky mist (lower-left)
+    meshOrchid = Color(0xFFEBD6F5),     // Pastel lilac-pink swirl (bottom-right)
+    positiveGreen = Color(0xFF0E6343),
+    positiveGreenBg = Color(0xC9CCF5E2),
+    alertRed = Color(0xFFC02626),
+    alertRedBg = Color(0xD1FEE2E2)
 )
 
+fun adaptiveLightMeshPalette(accentKey: String): MoMoneyPalette = when (accentKey) {
+    "emerald" -> LightMoMoneyPalette.copy(
+        meshBase = Color(0xFFECF7F3),
+        meshPeriwinkle = Color(0xFFC2ECE0),
+        meshPeach = Color(0xFFE9F4DC),
+        meshBlush = Color(0xFFCBEFE9),
+        meshSky = Color(0xFFC7E6F5),
+        meshLavender = Color(0xFFD6EFE8),
+        meshOrchid = Color(0xFFDCF3E6)
+    )
+    "sapphire" -> LightMoMoneyPalette.copy(
+        meshBase = Color(0xFFECF2FC),
+        meshPeriwinkle = Color(0xFFC2D7FD),
+        meshPeach = Color(0xFFDFEBFF),
+        meshBlush = Color(0xFFD4E4FC),
+        meshSky = Color(0xFFBBE0FB),
+        meshLavender = Color(0xFFDBD8FA),
+        meshOrchid = Color(0xFFDCE6FD)
+    )
+    "violet" -> LightMoMoneyPalette.copy(
+        meshBase = Color(0xFFF2EEFC),
+        meshPeriwinkle = Color(0xFFD7CAF9),
+        meshPeach = Color(0xFFF3DAF5),
+        meshBlush = Color(0xFFE9CEF6),
+        meshSky = Color(0xFFD4DDFC),
+        meshLavender = Color(0xFFE0C8F7),
+        meshOrchid = Color(0xFFEBD3F8)
+    )
+    "amber" -> LightMoMoneyPalette.copy(
+        meshBase = Color(0xFFFAF3EA),
+        meshPeriwinkle = Color(0xFFFBE2C4),
+        meshPeach = Color(0xFFFCE7C8),
+        meshBlush = Color(0xFFF9D5CE),
+        meshSky = Color(0xFFF4E4D8),
+        meshLavender = Color(0xFFF7DFDC),
+        meshOrchid = Color(0xFFF8E6D2)
+    )
+    else -> LightMoMoneyPalette
+}
+
 /**
- * Dark Mode palette inspired directly by the dark reference overview screenshot:
- * deep midnight obsidian with warm smoked espresso/bronze upper aurora and muted
- * plum/indigo lower glow, paired with translucent smoked charcoal glass windows
- * and crisp hairline titanium borders.
+ * Dark Mode palette:
+ * deep obsidian-midnight canvas paired with adaptive nocturnal aurora gradients,
+ * elevated smoked-slate translucent glass windows, crisp directional rim highlights,
+ * and WCAG-AA+ contrast for secondary & muted ink tones.
  */
 val DarkMoMoneyPalette = MoMoneyPalette(
     isDark = true,
-    inkPrimary = Color(0xFFF6F5F8),
-    inkSecondary = Color(0xFFA09CA8),
-    inkMuted = Color(0xFF6B6874),
-    onInk = Color(0xFF0E0D12),
-    glassBg = Color(0xAD15141A),        // ~68% smoked charcoal glass window
-    glassBgStrong = Color(0xD61B1A22),  // ~84%
-    glassBgCompact = Color(0x881A1820), // ~53% nested dark pills
-    glassBorder = Color(0x28FFFFFF),    // Crisp hairline titanium window rim
-    glassDockBg = Color(0x3D121317),    // Preserves clear Liquid Glass dock base
-    surfaceChip = Color(0x781D1B24),    // ~47% translucent dark chips/inputs
-    sheetBg = Color(0xFF121116),
-    trackBg = Color(0x24FFFFFF),
-    meshBase = Color(0xFF0A090D),       // Deep obsidian midnight base
-    meshPeriwinkle = Color(0xFF422B1E), // Warm smoked espresso/bronze (top-center)
-    meshLavender = Color(0xFF331B2E),   // Deep velvet plum-burgundy (lower-right)
-    meshPeach = Color(0xFF2B1C18),      // Warm cocoa-amber glow (upper-left)
-    meshBlush = Color(0xFF361C2C),      // Smoked berry-plum bloom (center-right)
-    meshSky = Color(0xFF141B2E),        // Deep midnight slate-indigo (lower-left)
-    meshOrchid = Color(0xFF23172B),     // Velvet dusk violet
+    inkPrimary = Color(0xFFF8F9FC),
+    inkSecondary = Color(0xFFB9B6C6),
+    inkMuted = Color(0xFF8C899C),
+    onInk = Color(0xFF090A0F),
+    glassBg = Color(0xBD12141E),        // ~74% deep smoked obsidian glass
+    glassBgStrong = Color(0xE0181A26),  // ~88% elevated sheet/panel glass
+    glassBgCompact = Color(0x9C1A1D2B), // ~61% inner nested glass tiles
+    glassBorder = Color(0x3BFFFFFF),    // ~23% crisp titanium-pearl edge
+    glassDockBg = Color(0x3D121317),    // Preserves top/bottom Liquid Glass bar style
+    surfaceChip = Color(0xA61D2030),    // ~65% high-contrast chip/input surface
+    sheetBg = Color(0xFF10121A),
+    trackBg = Color(0x2EFFFFFF),
+    meshBase = Color(0xFF05060A),       // Deep nocturnal obsidian base
+    meshPeriwinkle = Color(0xFF1E2D5C), // Deep sapphire aurora
+    meshLavender = Color(0xFF331B4B),   // Nocturnal amethyst bloom
+    meshPeach = Color(0xFF422130),      // Warm ember-rose glow
+    meshBlush = Color(0xFF173647),      // Aurora teal-cyan mist
+    meshSky = Color(0xFF10203F),        // Midnight cobalt horizon
+    meshOrchid = Color(0xFF28183D),     // Deep dusk violet
     positiveGreen = Color(0xFF6EE7B7),
-    positiveGreenBg = Color(0x2910B981),
+    positiveGreenBg = Color(0x3810B981),
     alertRed = Color(0xFFFDA4AF),
-    alertRedBg = Color(0x2BF43F5E)
+    alertRedBg = Color(0x38F43F5E)
 )
+
+fun adaptiveDarkMeshPalette(accentKey: String): MoMoneyPalette = when (accentKey) {
+    "emerald" -> DarkMoMoneyPalette.copy(
+        meshPeriwinkle = Color(0xFF10423B),
+        meshPeach = Color(0xFF173D2E),
+        meshBlush = Color(0xFF114B47),
+        meshSky = Color(0xFF0B2732),
+        meshLavender = Color(0xFF1A2B45)
+    )
+    "sapphire" -> DarkMoMoneyPalette.copy(
+        meshPeriwinkle = Color(0xFF19376D),
+        meshPeach = Color(0xFF1D2856),
+        meshBlush = Color(0xFF123C59),
+        meshSky = Color(0xFF0D2246),
+        meshLavender = Color(0xFF261E54)
+    )
+    "violet" -> DarkMoMoneyPalette.copy(
+        meshPeriwinkle = Color(0xFF321E61),
+        meshPeach = Color(0xFF471E47),
+        meshBlush = Color(0xFF271F52),
+        meshSky = Color(0xFF17183B),
+        meshLavender = Color(0xFF3D194F)
+    )
+    "amber" -> DarkMoMoneyPalette.copy(
+        meshPeriwinkle = Color(0xFF4B2B18),
+        meshPeach = Color(0xFF452126),
+        meshBlush = Color(0xFF34243D),
+        meshSky = Color(0xFF171E36),
+        meshLavender = Color(0xFF381E2D)
+    )
+    else -> DarkMoMoneyPalette
+}
 
 object MoThemeState {
     var palette by mutableStateOf(LightMoMoneyPalette)
+    var accentKey by mutableStateOf("obsidian")
 }
 
 val IsDarkMode: Boolean get() = MoThemeState.palette.isDark
+val ActiveAccentKey: String get() = MoThemeState.accentKey
 val InkPrimary: Color get() = MoThemeState.palette.inkPrimary
 val InkSecondary: Color get() = MoThemeState.palette.inkSecondary
 val InkMuted: Color get() = MoThemeState.palette.inkMuted

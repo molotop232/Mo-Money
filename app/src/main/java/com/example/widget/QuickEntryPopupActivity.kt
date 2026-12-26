@@ -186,7 +186,7 @@ private fun CompactQuickPopupOverlay(
     var amountText by remember(launchNonce) { mutableStateOf("") }
     var noteText by remember(launchNonce) { mutableStateOf("") }
 
-    val cats = if (isExpense) MoMoneyCategories.BUDGET_KEYS else listOf("salario", "estudio")
+    val cats = if (isExpense) MoMoneyCategories.expenseKeys(state.customCategories) else MoMoneyCategories.incomeKeys(state.customCategories)
     var selectedCat by remember(initialIsExpense, launchNonce) {
         mutableStateOf(
             if (state.widgetCategory in cats) state.widgetCategory else cats.first()

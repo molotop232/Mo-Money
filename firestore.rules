@@ -72,7 +72,7 @@ service cloud.firestore {
         'customCategories', 'recurringRules',
         'budgetLimits', 'worthData',
         'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
-        'debitFrozen', 'debitWallet', 'schemaVersion', 'userProfile', 'createdAt', 'updatedAt'
+        'debitFrozen', 'debitWallet', 'debitBank', 'debitLast4', 'debitExpiry', 'schemaVersion', 'userProfile', 'createdAt', 'updatedAt'
       ])
       && data.userId == userId
       && (data.currency == 'PEN' || data.currency == 'USD')
@@ -104,6 +104,9 @@ service cloud.firestore {
       && data.whatIfNoStudioWork is bool
       && data.debitFrozen is bool
       && (!('debitWallet' in data) || data.debitWallet == 'yape' || data.debitWallet == 'plin')
+      && (!('debitBank' in data) || isShortString(data.debitBank, 60))
+      && (!('debitLast4' in data) || (data.debitLast4 is string && data.debitLast4.size() == 4 && data.debitLast4.matches('^[0-9]{4}$')))
+      && (!('debitExpiry' in data) || isShortString(data.debitExpiry, 8))
       && (!('schemaVersion' in data) || (data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 999))
       && (!('userProfile' in data) || isValidUserProfile(data.userProfile))
       && isValidTimestamp(data.createdAt)
@@ -234,7 +237,7 @@ service cloud.firestore {
           'customCategories', 'recurringRules',
           'budgetLimits', 'worthData',
           'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
-          'debitFrozen', 'debitWallet', 'schemaVersion', 'userProfile', 'updatedAt'
+          'debitFrozen', 'debitWallet', 'debitBank', 'debitLast4', 'debitExpiry', 'schemaVersion', 'userProfile', 'updatedAt'
         ])
         && isValidUserConfig(incoming(), userId);
       allow delete: if isOwner(userId);

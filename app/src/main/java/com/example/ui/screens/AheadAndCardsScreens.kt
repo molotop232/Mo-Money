@@ -365,6 +365,7 @@ fun CardsScreen(
     onToggleDebitReveal: () -> Unit,
     onToggleDebitFreeze: () -> Unit,
     onDebitWalletChange: (String) -> Unit = {},
+    onEditDebitCard: () -> Unit = {},
     onSelectCreditCard: (Int) -> Unit,
     onToggleCreditReveal: () -> Unit,
     onToggleCreditFreeze: () -> Unit,
@@ -441,7 +442,13 @@ fun CardsScreen(
             val walletInitial = if (isPlin) "P" else "Y"
             val walletPrimary = if (isPlin) Color(0xFF007FC6) else Color(0xFF742284)
             val walletDot = if (isPlin) Color(0xFF38F2E6) else Color(0xFF00D2B8)
-            val walletAccentText = if (isPlin) Color(0xFF0369A1) else Color(0xFF0F766E)
+            val walletAccentText = if (com.example.ui.theme.IsDarkMode) {
+                walletDot
+            } else if (isPlin) {
+                Color(0xFF0369A1)
+            } else {
+                Color(0xFF0F766E)
+            }
             val gradient = if (isPlin) {
                 Brush.linearGradient(listOf(Color(0xFF0F2233), Color(0xFF163A4D), Color(0xFF101720)))
             } else {
@@ -459,10 +466,10 @@ fun CardsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text("Mo Débito Diario", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.78f))
+                            Text(state.debitBank.ifBlank { "Banco principal" }, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Box(Modifier.size(5.dp).clip(CircleShape).background(walletDot))
-                                Text("Afiliada a $walletName", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = walletDot)
+                                Text("Débito afiliado a $walletName", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = walletDot)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -495,7 +502,7 @@ fun CardsScreen(
                         }
                     }
                     Text(
-                        text = if (state.cardRevealed) "4921 8402 1938 4821" else "•••• •••• •••• 4821",
+                        text = "•••• •••• •••• ${state.debitLast4.ifBlank { "4821" }}",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 2.sp,
@@ -513,29 +520,31 @@ fun CardsScreen(
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text("TITULAR", fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.55f))
                             Text(holderName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Column {
-                                Text("VENCE", fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.55f))
-                                Text("09/29", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            }
-                            Column {
-                                Text("CVV", fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.55f))
-                                Text(if (state.cardRevealed) "731" else "•••", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("VENCE", fontSize = 9.5.sp, color = Color.White.copy(alpha = 0.55f))
+                            Text(state.debitExpiry.ifBlank { "—" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                         }
                     }
                 }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassCard(Modifier.weight(1f), onClick = onToggleDebitReveal, contentPadding = PaddingValues(14.dp)) {
-                    Text(if (state.cardRevealed) "Ocultar datos" else "Mostrar datos", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, modifier = Modifier.align(Alignment.CenterHorizontally))
+                GlassCard(
+                    modifier = Modifier.weight(1f).testTag("edit_debit_card_btn"),
+                    onClick = onEditDebitCard,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Text("Editar datos", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
-                GlassCard(Modifier.weight(1f), onClick = onToggleDebitFreeze, contentPadding = PaddingValues(14.dp)) {
+                GlassCard(
+                    modifier = Modifier.weight(1f).testTag("freeze_debit_card_btn"),
+                    onClick = onToggleDebitFreeze,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
                     Text(if (state.cardFrozen) "Descongelar" else "Congelar", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = InkPrimary, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
             }

@@ -91,6 +91,7 @@ object MoMoneyAlertNotifier {
             val categoryLabel = when (alert.kind) {
                 AlertKind.LOAN_DUE -> "Préstamos"
                 AlertKind.SUBSCRIPTION_DUE -> "Suscripciones"
+                AlertKind.RECURRING_DUE -> "Pagos fijos"
                 AlertKind.BUDGET_LIMIT -> "Presupuestos"
                 AlertKind.CREDIT_CARD_DUE -> "Tarjetas"
             }

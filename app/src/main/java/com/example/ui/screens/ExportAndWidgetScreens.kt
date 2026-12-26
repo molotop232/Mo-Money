@@ -412,7 +412,7 @@ fun ExpandedWidgetCard(
 ) {
     val isExp = state.widgetMode == "expense"
     val sym = MoMoneyCalculations.currencySymbol(state)
-    val cats = if (isExp) MoMoneyCategories.BUDGET_KEYS else listOf("salario", "estudio")
+    val cats = if (isExp) MoMoneyCategories.expenseKeys(state.customCategories) else MoMoneyCategories.incomeKeys(state.customCategories)
     val activeCat = if (cats.contains(state.widgetCategory)) state.widgetCategory else cats.first()
     var amtText by remember(state.widgetAmount) {
         mutableStateOf(if (state.widgetAmount == 0.0) "" else if (state.widgetAmount % 1.0 == 0.0) state.widgetAmount.toInt().toString() else state.widgetAmount.toString())

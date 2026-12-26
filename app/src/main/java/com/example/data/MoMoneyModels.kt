@@ -296,6 +296,9 @@ data class MoMoneyState(
     val cardFrozen: Boolean = false,
     val cardRevealed: Boolean = false,
     val debitWallet: String = "yape", // "yape" | "plin"
+    val debitBank: String = "Banco principal",
+    val debitLast4: String = "4821",
+    val debitExpiry: String = "",
     val activeCreditCardIdx: Int = 0,
     val creditCards: List<CreditCardItem> = defaultCreditCards(),
     val goals: List<GoalItem> = defaultGoals(),

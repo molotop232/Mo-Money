@@ -116,6 +116,7 @@ sealed interface ActiveSheet {
     data class EditBudget(val categoryKey: String) : ActiveSheet
     data object EditAllBudgets : ActiveSheet
     data object PayCreditCard : ActiveSheet
+    data object EditDebitCard : ActiveSheet
     data object AddCreditCard : ActiveSheet
     data class EditCreditCard(val cardId: String) : ActiveSheet
     data object AddGoal : ActiveSheet
@@ -406,6 +407,9 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                         ),
                         cardFrozen = cfg.debitFrozen,
                         debitWallet = if (cfg.debitWallet == "plin") "plin" else "yape",
+                        debitBank = cfg.debitBank.ifBlank { current.debitBank },
+                        debitLast4 = cfg.debitLast4.filter { it.isDigit() }.takeLast(4).takeIf { it.length == 4 } ?: current.debitLast4,
+                        debitExpiry = cfg.debitExpiry,
                         schemaVersion = maxOf(current.schemaVersion, cfg.schemaVersion),
                         userProfile = com.example.data.FirestoreMappers.userProfileFromMap(cfg.userProfile, current.userProfile)
                     )
@@ -1110,12 +1114,17 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             notes = rule.note.ifBlank { "Registro automático confirmado" }
         )
         updateAndPersist(syncConfig = true) { st ->
-            val newEveryday = max(0.0, st.accounts.everyday + signedAmt)
-            val customTotal = st.accounts.customSavingsFunds.sumOf { it.amount }
+            val nextAccounts = MoMoneyQuickRecordEngine.adjustAccountsForDelta(
+                accounts = st.accounts,
+                currency = st.currency,
+                exchangeRate = st.exchangeRate,
+                everydayDeltaUsd = signedAmt
+            )
+            val customTotal = nextAccounts.customSavingsFunds.sumOf { it.amount }
             st.copy(
                 transactions = listOf(newTx) + st.transactions,
-                accounts = st.accounts.copy(everyday = newEveryday),
-                worthData = recomputeWorthTail(st.worthData, newEveryday, st.accounts.savings, st.accounts.invested, customTotal),
+                accounts = nextAccounts,
+                worthData = recomputeWorthTail(st.worthData, nextAccounts.everyday, nextAccounts.savings, nextAccounts.invested, customTotal),
                 recurringRules = st.recurringRules.map {
                     if (it.id == ruleId) it.copy(lastAppliedMonth = ym) else it
                 }
@@ -1150,7 +1159,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                 p.accountHint.contains("plin", ignoreCase = true) -> "Plin"
                 p.accountHint.contains("crédito", ignoreCase = true) || p.accountHint.contains("credito", ignoreCase = true) -> "Crédito •• 9042"
                 p.accountHint.contains("efectivo", ignoreCase = true) -> "Efectivo"
-                else -> "Débito •• 4821"
+                else -> "Débito •• ${current.debitLast4}"
             }
             TransactionItem(
                 id = now + idx,
@@ -1166,12 +1175,17 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
         val netDelta = newTxs.sumOf { it.amount }
         updateAndPersist(syncConfig = true) { st ->
-            val newEveryday = max(0.0, st.accounts.everyday + netDelta)
-            val customTotal = st.accounts.customSavingsFunds.sumOf { it.amount }
+            val nextAccounts = MoMoneyQuickRecordEngine.adjustAccountsForDelta(
+                accounts = st.accounts,
+                currency = st.currency,
+                exchangeRate = st.exchangeRate,
+                everydayDeltaUsd = netDelta
+            )
+            val customTotal = nextAccounts.customSavingsFunds.sumOf { it.amount }
             st.copy(
                 transactions = newTxs + st.transactions,
-                accounts = st.accounts.copy(everyday = newEveryday),
-                worthData = recomputeWorthTail(st.worthData, newEveryday, st.accounts.savings, st.accounts.invested, customTotal)
+                accounts = nextAccounts,
+                worthData = recomputeWorthTail(st.worthData, nextAccounts.everyday, nextAccounts.savings, nextAccounts.invested, customTotal)
             )
         }
         newTxs.forEach { tx -> mirrorCloud { cloudRepo.upsertTransaction(tx) } }
@@ -1561,6 +1575,27 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
             st.copy(debitWallet = normalized, widgetMethod = updatedWidgetMethod)
         }
         showToast("Débito vinculado a $label")
+    }
+
+    fun updateDebitCard(bank: String, last4: String, expiry: String, wallet: String) {
+        val cleanBank = bank.trim().ifBlank { "Banco principal" }.take(60)
+        val digits = last4.filter { it.isDigit() }
+        val cleanLast4 = if (digits.length >= 4) digits.takeLast(4) else _state.value.debitLast4
+        val cleanExpiry = expiry.trim().take(8)
+        val normalizedWallet = if (wallet == "plin") "plin" else "yape"
+        val walletLabel = if (normalizedWallet == "plin") "Plin" else "Yape"
+        updateAndPersist(syncConfig = true) { st ->
+            val updatedWidgetMethod = if (st.widgetMethod == "Yape" || st.widgetMethod == "Plin" || st.widgetMethod.isBlank()) walletLabel else st.widgetMethod
+            st.copy(
+                debitBank = cleanBank,
+                debitLast4 = cleanLast4,
+                debitExpiry = cleanExpiry,
+                debitWallet = normalizedWallet,
+                widgetMethod = updatedWidgetMethod
+            )
+        }
+        closeSheet()
+        showToast("Tarjeta de débito actualizada")
     }
 
     fun selectCreditCard(idx: Int) {
@@ -2396,7 +2431,11 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
 
     fun setWidgetMode(mode: String) {
         updateAndPersist { st ->
-            val validCats = if (mode == "expense") MoMoneyCategories.BUDGET_KEYS else listOf("salario", "estudio")
+            val validCats = if (mode == "expense") {
+                MoMoneyCategories.expenseKeys(st.customCategories)
+            } else {
+                MoMoneyCategories.incomeKeys(st.customCategories)
+            }
             val cat = if (validCats.contains(st.widgetCategory)) st.widgetCategory else validCats.first()
             st.copy(widgetMode = mode, widgetCategory = cat)
         }

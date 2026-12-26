@@ -124,7 +124,10 @@ class MainActivity : FragmentActivity() {
         setContent {
             val appState by viewModel.state.collectAsStateWithLifecycle()
             val lockRequired = appState.userProfile.biometricLockEnabled && !appUnlocked
-            MoMoneyTheme(darkMode = appState.darkMode) {
+            MoMoneyTheme(
+                darkMode = appState.darkMode,
+                accentKey = appState.userProfile.accentKey
+            ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     MoMoneyApp(vm = viewModel)
                     if (lockRequired) {
@@ -397,6 +400,7 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                                 onToggleDebitReveal = vm::toggleDebitReveal,
                                 onToggleDebitFreeze = vm::toggleDebitFreeze,
                                 onDebitWalletChange = vm::setDebitWallet,
+                                onEditDebitCard = { vm.openSheet(ActiveSheet.EditDebitCard) },
                                 onSelectCreditCard = vm::selectCreditCard,
                                 onToggleCreditReveal = vm::toggleCreditReveal,
                                 onToggleCreditFreeze = vm::toggleCreditFreeze,

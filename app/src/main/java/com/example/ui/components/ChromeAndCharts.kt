@@ -94,6 +94,7 @@ import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.IsDarkMode
 import com.example.ui.theme.OnInk
 import com.example.ui.theme.SurfaceChip
+import com.example.ui.theme.TrackBg
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -723,8 +724,9 @@ fun SpendingDonutChart(
             val strokePx = strokeWidth.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val trackRingColor = TrackBg
             drawArc(
-                color = Color(0x1417171A),
+                color = trackRingColor,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,

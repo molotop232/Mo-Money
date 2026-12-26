@@ -175,6 +175,7 @@ fun MoMoneySheetHost(
                 is ActiveSheet.EditBudget -> EditSingleBudgetSheet(state, sheet.categoryKey, vm)
                 is ActiveSheet.EditAllBudgets -> EditAllBudgetsSheet(state, vm)
                 is ActiveSheet.PayCreditCard -> PayCreditCardSheet(state, vm)
+                is ActiveSheet.EditDebitCard -> EditDebitCardSheet(state, vm)
                 is ActiveSheet.AddCreditCard -> AddCreditCardSheet(state, vm)
                 is ActiveSheet.EditCreditCard -> EditCreditCardSheet(state, sheet.cardId, vm)
                 is ActiveSheet.AddGoal -> AddGoalSheet(state, vm)
@@ -309,7 +310,7 @@ private fun AddEditTransactionSheet(
     var timeStr by remember(existing?.id) { mutableStateOf(existing?.time?.ifBlank { defaultNowTime } ?: defaultNowTime) }
     var showTimePicker by remember { mutableStateOf(false) }
     var notesStr by remember(existing?.id) { mutableStateOf(existing?.notes ?: "") }
-    var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "Débito •• 4821") }
+    var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "Débito •• ${state.debitLast4}") }
     var selectedCardId by remember(existing?.id) { mutableStateOf(existing?.cardId) }
     var selectedCat by remember(existing?.id) { mutableStateOf(existing?.cat ?: "comida") }
 
@@ -321,9 +322,9 @@ private fun AddEditTransactionSheet(
     if (!cats.contains(selectedCat)) selectedCat = cats.first()
 
     val isPlin = state.debitWallet == "plin"
-    val methodOptions = remember(state.creditCards, state.debitWallet) {
+    val methodOptions = remember(state.creditCards, state.debitWallet, state.debitLast4) {
         buildList<Triple<String, String, String?>> {
-            add(Triple(if (isPlin) "Débito (Plin)" else "Débito (Yape)", "Débito •• 4821", null))
+            add(Triple(if (isPlin) "Débito (Plin)" else "Débito (Yape)", "Débito •• ${state.debitLast4}", null))
             state.creditCards.forEach { card ->
                 val typeLabel = if (card.cardType == "debit") "Débito" else "Crédito"
                 add(Triple("••${card.last4}", "$typeLabel •• ${card.last4}", card.id))
@@ -835,16 +836,19 @@ private fun EditSingleBudgetSheet(state: MoMoneyState, key: String, vm: MoMoneyV
 @Composable
 private fun EditAllBudgetsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     val sym = MoMoneyCalculations.currencySymbol(state)
-    val values = remember {
+    val expenseKeys = remember(state.customCategories) {
+        MoMoneyCategories.expenseKeys(state.customCategories)
+    }
+    val values = remember(expenseKeys) {
         mutableStateMapOf<String, String>().apply {
-            MoMoneyCategories.BUDGET_KEYS.forEach { k ->
+            expenseKeys.forEach { k ->
                 put(k, MoMoneyCalculations.toDisplayAmount(state, state.budgetLimits[k] ?: 100.0).roundToInt().toString())
             }
         }
     }
 
     Text("Editar todos los presupuestos", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-    MoMoneyCategories.BUDGET_KEYS.forEach { k ->
+    expenseKeys.forEach { k ->
         val cat = MoMoneyCategories.get(k)
         Row(
             modifier = Modifier
@@ -1915,3 +1919,77 @@ private fun PayLoanSheet(state: MoMoneyState, loanId: String, vm: MoMoneyViewMod
         vm.payLoan(loanId, amtStr.replace(',', '.').toDoubleOrNull() ?: 0.0, logInActivity)
     }
 }
+
+@Composable
+private fun EditDebitCardSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
+    var bank by remember(state.debitBank) { mutableStateOf(state.debitBank) }
+    var last4 by remember(state.debitLast4) { mutableStateOf(state.debitLast4) }
+    var expiry by remember(state.debitExpiry) { mutableStateOf(state.debitExpiry) }
+    var wallet by remember(state.debitWallet) { mutableStateOf(state.debitWallet) }
+
+    Text("Editar tarjeta de débito", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+    Text(
+        "Solo guardamos el banco, los últimos 4 dígitos y la fecha opcional. Nunca guardamos el número completo ni el CVV.",
+        fontSize = 12.sp,
+        color = InkSecondary
+    )
+
+    SheetInputField(
+        value = bank,
+        onValueChange = { bank = it.take(60) },
+        placeholder = "Banco o entidad (ej. BCP, Interbank, BBVA)",
+        modifier = Modifier.testTag("edit_debit_bank_input")
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SheetInputField(
+            value = last4,
+            onValueChange = { last4 = it.filter { ch -> ch.isDigit() }.take(4) },
+            placeholder = "Últimos 4 dígitos",
+            modifier = Modifier.weight(1f).testTag("edit_debit_last4_input"),
+            keyboardType = KeyboardType.Number
+        )
+        SheetInputField(
+            value = expiry,
+            onValueChange = { expiry = it.take(8) },
+            placeholder = "Vence (MM/AA)",
+            modifier = Modifier.weight(1f).testTag("edit_debit_expiry_input")
+        )
+    }
+
+    Text("Billetera vinculada", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(TrackBg)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        listOf("yape" to "Yape", "plin" to "Plin").forEach { (key, label) ->
+            val sel = wallet == key
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .background(if (sel) (if (key == "plin") Color(0xFF007FC6) else Color(0xFF742284)) else Color.Transparent)
+                    .clickable { wallet = key }
+                    .padding(vertical = 8.dp)
+                    .testTag("edit_debit_wallet_$key"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (sel) Color.White else InkSecondary
+                )
+            }
+        }
+    }
+
+    PrimarySheetButton("Guardar cambios", modifier = Modifier.testTag("save_debit_card_btn")) {
+        vm.updateDebitCard(bank, last4, expiry, wallet)
+    }
+}
+
