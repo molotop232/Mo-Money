@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Mo Money</string>
+    <string name="widget_compact_label">Mo Money Rápido (2×2)</string>
+    <string name="widget_compact_description">Botones rápidos de Gasto e Ingreso desde inicio o pantalla de bloqueo, sin mostrar montos.</string>
+    <string name="widget_wide_label">Mo Money Barra (4×2)</string>
+    <string name="widget_wide_description">Accesos directos para registrar gastos e ingresos al instante, sin mostrar saldos.</string>
+    <string name="notif_channel_widget_name">Acceso rápido en barra y bloqueo</string>
+    <string name="notif_channel_widget_desc">Botones rápidos para registrar gastos e ingresos sin mostrar tus montos.</string>
+    <string name="notif_channel_alerts_name">Alertas de pagos y presupuestos</string>
+    <string name="notif_channel_alerts_desc">Avisos 1 o 2 días antes de préstamos, suscripciones y cuando tu presupuesto esté por llegar al tope.</string>
+    <string name="qs_tile_label">Mo Money</string>
+</resources>

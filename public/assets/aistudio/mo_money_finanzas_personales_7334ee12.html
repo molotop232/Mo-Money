@@ -1,0 +1,2323 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mo Money — Finanzas Personales</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --fg-1: #17171a;
+      --fg-2: #5b5962;
+      --glass-bg: rgba(255, 255, 255, 0.58);
+      --glass-bg-strong: rgba(255, 255, 255, 0.80);
+      --glass-bg-compact: rgba(255, 255, 255, 0.64);
+      --glass-border: rgba(255, 255, 255, 0.86);
+      --glass-shadow: 0 12px 32px rgba(74, 53, 86, 0.065), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      color: var(--fg-1);
+      background: #e9e4ee;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    .mesh-bg {
+      background-color: #f6ece7;
+      background-image:
+        radial-gradient(at 8% 6%, rgba(212, 224, 249, 0.95) 0px, transparent 52%),
+        radial-gradient(at 90% 10%, rgba(226, 206, 247, 0.88) 0px, transparent 48%),
+        radial-gradient(at 32% 40%, rgba(253, 224, 198, 0.96) 0px, transparent 54%),
+        radial-gradient(at 86% 62%, rgba(247, 184, 208, 0.9) 0px, transparent 52%),
+        radial-gradient(at 16% 84%, rgba(208, 225, 250, 0.88) 0px, transparent 50%),
+        radial-gradient(at 74% 94%, rgba(236, 202, 232, 0.9) 0px, transparent 50%);
+    }
+
+    .phone-shell {
+      position: relative;
+      width: 100%;
+      max-width: 412px;
+      height: 100vh;
+      max-height: 890px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 34px 86px rgba(32, 20, 48, 0.24), 0 0 0 1px rgba(255, 255, 255, 0.7);
+    }
+
+    @media (min-width: 448px) {
+      .phone-shell {
+        border-radius: 48px;
+        height: 864px;
+      }
+    }
+
+    .phone-shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.025;
+      z-index: 1;
+      background-image: radial-gradient(#000 0.6px, transparent 0.6px);
+      background-size: 4px 4px;
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      border-radius: 24px;
+    }
+
+    .glass-compact {
+      background: var(--glass-bg-compact);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      box-shadow: 0 4px 14px rgba(60, 44, 72, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .glass-compact:active {
+      transform: scale(0.97);
+    }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 6px 18px rgba(40, 28, 52, 0.06);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.88);
+    }
+
+    .glass-btn:active {
+      transform: scale(0.95);
+    }
+
+    .glass-dock {
+      background: rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.94);
+      box-shadow: 0 16px 38px rgba(44, 30, 56, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .view-enter {
+      animation: fadeSlideUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes toastDrop {
+      0% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+      14% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      86% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+    }
+    .toast-anim {
+      animation: toastDrop 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes sheetUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .sheet-enter {
+      animation: sheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .ios-switch {
+      position: relative;
+      display: inline-flex;
+      width: 40px;
+      height: 23px;
+      border-radius: 999px;
+      background: rgba(23, 23, 26, 0.14);
+      transition: background 0.2s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ios-switch.on {
+      background: #17171a;
+    }
+    .ios-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 19px;
+      height: 19px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.18);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ios-switch.on::after {
+      transform: translateX(17px);
+    }
+
+    @keyframes flowDash {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+    .sankey-dash {
+      animation: flowDash 2.2s linear infinite;
+    }
+
+    @keyframes waveFloat {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(-8px); }
+    }
+    .liquid-wave {
+      animation: waveFloat 4.5s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell" class="phone-shell mesh-bg select-none">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="pointer-events-none fixed sm:absolute top-12 left-1/2 z-50 hidden -translate-x-1/2">
+      <div class="flex items-center gap-2 rounded-full bg-[#17171a]/92 px-4 py-2 text-[12.5px] font-medium text-white shadow-xl backdrop-blur-md whitespace-nowrap">
+        <span class="size-2 rounded-full bg-emerald-400"></span>
+        <span id="toast-text">Actualizado</span>
+      </div>
+    </div>
+
+    <!-- iOS Status Bar -->
+    <div class="relative z-10 flex h-[44px] shrink-0 items-center justify-between px-7 pt-2 text-[14.5px] font-semibold tracking-[-0.01em] text-[#17171a]">
+      <span>9:41</span>
+      <div class="flex items-center gap-1.5">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="none">
+          <rect x="0" y="7" width="3" height="4" rx="1" fill="#17171a"/>
+          <rect x="4.5" y="4.5" width="3" height="6.5" rx="1" fill="#17171a"/>
+          <rect x="9" y="2" width="3" height="9" rx="1" fill="#17171a"/>
+          <rect x="13.5" y="0" width="3" height="11" rx="1" fill="#17171a"/>
+        </svg>
+        <svg width="15" height="11" viewBox="0 0 15 11" fill="none">
+          <path d="M7.5 10.6C8.1 10.6 8.6 10.1 8.6 9.5C8.6 8.9 8.1 8.4 7.5 8.4C6.9 8.4 6.4 8.9 6.4 9.5C6.4 10.1 6.9 10.6 7.5 10.6Z" fill="#17171a"/>
+          <path d="M4.6 7.1C6.2 5.7 8.8 5.7 10.4 7.1" stroke="#17171a" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M2 4.5C5.1 1.7 9.9 1.7 13 4.5" stroke="#17171a" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <div class="flex items-center gap-[2px]">
+          <div class="h-[11px] w-[21px] rounded-[3.5px] border-[1.4px] border-[#17171a]/80 p-[1.5px]">
+            <div class="h-full w-[88%] rounded-[1.5px] bg-[#17171a]"></div>
+          </div>
+          <div class="h-[4px] w-[1.8px] rounded-r-full bg-[#17171a]/70"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scrollable Screen Content -->
+    <div id="scroll-container" class="no-scrollbar relative z-10 flex-1 overflow-y-auto px-4 pb-32 pt-1">
+      <header id="screen-header" class="mb-3 flex items-center justify-between px-0.5"></header>
+      <main id="screen-content" class="flex flex-col gap-3.5"></main>
+    </div>
+
+    <!-- Floating Quick Widget Trigger Pill -->
+    <button
+      type="button"
+      aria-label="Abrir Widget Rápido"
+      onclick="openQuickWidgetSheet()"
+      class="glass-dock pointer-events-auto absolute bottom-[84px] right-4 z-30 flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 text-[11.5px] font-bold text-[#17171a] shadow-lg transition-transform hover:scale-[1.03] active:scale-[0.95]"
+    >
+      <span class="text-[13px]">⚡</span>
+      <span>Widget</span>
+    </button>
+
+    <!-- Floating Bottom Glass Tab Bar (Scrollable) + Black Quick-Add Button -->
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-center gap-2 px-3 pb-5 pt-2">
+      <nav aria-label="Navegación principal" class="glass-dock no-scrollbar pointer-events-auto flex flex-1 items-center gap-0.5 overflow-x-auto rounded-full p-1">
+        <button data-tab="home" onclick="navigate('home')" class="nav-tab flex shrink-0 min-w-[54px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+          <span>Inicio</span>
+        </button>
+        <button data-tab="activity" onclick="navigate('activity')" class="nav-tab flex shrink-0 min-w-[56px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>Actividad</span>
+        </button>
+        <button data-tab="calendar" onclick="navigate('calendar')" class="nav-tab flex shrink-0 min-w-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Calendario</span>
+        </button>
+        <button data-tab="ahead" onclick="navigate('ahead')" class="nav-tab flex shrink-0 min-w-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21 6-8.5 5.5"/><path d="m3 14 9-6 2 3-9 6-2-3z"/><path d="m11 12 3 9"/><path d="m9 13-3 8"/></svg>
+          <span>Proyección</span>
+        </button>
+        <button data-tab="cards" onclick="navigate('cards')" class="nav-tab flex shrink-0 min-w-[54px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>
+          <span>Tarjetas</span>
+        </button>
+        <button data-tab="goals" onclick="navigate('goals')" class="nav-tab flex shrink-0 min-w-[52px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+          <span>Metas</span>
+        </button>
+        <button data-tab="loans" onclick="navigate('loans')" class="nav-tab flex shrink-0 min-w-[58px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          <span>Préstamos</span>
+        </button>
+        <button data-tab="export" onclick="navigate('export')" class="nav-tab flex shrink-0 min-w-[52px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+          <span>Excel</span>
+        </button>
+        <button data-tab="widget" onclick="navigate('widget')" class="nav-tab flex shrink-0 min-w-[54px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1.5 text-[9.5px] font-semibold transition-all">
+          <svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>Widget</span>
+        </button>
+      </nav>
+
+      <button
+        type="button"
+        aria-label="Registrar nuevo movimiento"
+        onclick="openSendSheet()"
+        class="pointer-events-auto flex size-[54px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#17171a] text-white shadow-[0_12px_28px_rgba(0,0,0,0.28)] transition-transform hover:scale-[1.04] active:scale-[0.94]"
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- iOS Home Indicator -->
+    <div class="pointer-events-none absolute bottom-1.5 left-1/2 z-40 h-[4px] w-[126px] -translate-x-1/2 rounded-full bg-[#17171a]/80"></div>
+
+    <!-- Bottom Sheet Modal -->
+    <div id="sheet-overlay" class="absolute inset-0 z-50 hidden items-end bg-black/28 backdrop-blur-[4px]" onclick="if(event.target===this) closeSheet()">
+      <div id="sheet-body" class="sheet-enter no-scrollbar max-h-[88%] w-full overflow-y-auto rounded-t-[30px] border-t border-white/90 bg-[#f9f6f8]/96 px-5 pb-8 pt-3 shadow-2xl backdrop-blur-2xl">
+        <div class="mx-auto mb-3.5 h-1.5 w-10 rounded-full bg-black/15"></div>
+        <div id="sheet-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'mo_money_state_v2';
+
+    // =========================================================================
+    // 1. CATEGORIES
+    // =========================================================================
+    const CATEGORIES = {
+      hogar:         { id: 'hogar',         label: 'Hogar',         short: 'Hogar',      color: '#3f3f46', bg: '#e4e4e7', icon: 'home' },
+      comida:        { id: 'comida',        label: 'Comida',        short: 'Comida',     color: '#ea580c', bg: '#ffedd5', icon: 'utensils' },
+      compras:       { id: 'compras',       label: 'Compras',       short: 'Compras',    color: '#dc2626', bg: '#fee2e2', icon: 'bag' },
+      ocio:          { id: 'ocio',          label: 'Ocio',          short: 'Ocio',       color: '#7c3aed', bg: '#ede9fe', icon: 'ticket' },
+      transporte:    { id: 'transporte',    label: 'Transporte',    short: 'Transp.',    color: '#2563eb', bg: '#dbeafe', icon: 'bus' },
+      suscripciones: { id: 'suscripciones', label: 'Suscripciones', short: 'Suscr.',     color: '#0d9488', bg: '#ccfbf1', icon: 'repeat' },
+      ahorro:        { id: 'ahorro',        label: 'Ahorrado',      short: 'Ahorro',     color: '#e11d48', bg: '#ffe4e6', icon: 'piggy' },
+      invested:      { id: 'invested',      label: 'Invertido',     short: 'Invertido',  color: '#059669', bg: '#d1fae5', icon: 'trend' },
+      disponible:    { id: 'disponible',    label: 'Disponible',    short: 'Disponible', color: '#6b7280', bg: '#f3f4f6', icon: 'wallet' },
+      salario:       { id: 'salario',       label: 'Salario',       short: 'Salario',    color: '#126646', bg: '#ccf2e2', icon: 'wallet' },
+      estudio:       { id: 'estudio',       label: 'Estudio / Extra', short: 'Extra',    color: '#15803d', bg: '#dcfce7', icon: 'briefcase' },
+      prestamo:      { id: 'prestamo',      label: 'Préstamo',      short: 'Préstamo',   color: '#4f46e5', bg: '#e0e7ff', icon: 'handshake' },
+    };
+
+    const BUDGET_KEYS = ['hogar', 'comida', 'compras', 'ocio', 'transporte', 'suscripciones'];
+    const FLOW_KEYS = ['hogar', 'comida', 'compras', 'ocio', 'transporte', 'suscripciones', 'ahorro', 'invested', 'disponible'];
+    const DAYS_LEFT_IN_DEC = 7;
+
+    // =========================================================================
+    // 2. INITIAL STATE (All amounts stored internally in USD base)
+    // =========================================================================
+    function createInitialState() {
+      return {
+        currency: 'PEN', // Default Peruvian Soles
+        exchangeRate: 3.49, // S/ 3.49 = $1.00 USD
+        screen: 'home',
+        summaryPeriod: 'week', // 'week' | 'month'
+        selectedBudgetKey: 'comida',
+        selectedFlowKey: 'comida',
+        // Activity filters
+        activitySearch: '',
+        activityType: 'all', // 'all' | 'expense' | 'income'
+        activityCat: 'all',
+        // Calendar state
+        calYear: 2026,
+        calMonth: 11, // 0-indexed (11 = Diciembre)
+        calSelectedDate: '2026-12-24',
+        // Loans filter
+        loanFilter: 'all', // 'all' | 'lent' | 'borrowed' | 'paid'
+        // Ahead state
+        aheadHorizon: 90,
+        aheadCursorIdx: 21,
+        whatIf: {
+          flightsMarch: false,
+          tenLessDay: false,
+          stopGym: false,
+          noStudioWork: false,
+        },
+        accounts: {
+          everyday: 2843.00,
+          savings: 14390.00,
+          invested: 26179.50,
+        },
+        sankeyAllocations: {
+          ahorro: 1100,
+          invested: 600,
+        },
+        budgetLimits: {
+          hogar: 1800,
+          comida: 900,
+          compras: 500,
+          ocio: 400,
+          transporte: 240,
+          suscripciones: 100,
+        },
+        worthData: [40.2, 40.3, 40.5, 40.7, 40.6, 40.9, 41.2, 41.4, 41.6, 41.9, 42.2, 42.5, 42.8, 43.1, 43.4],
+        // 20 realistic December 2026 transactions
+        transactions: [
+          { id: 101, name: 'Café Lumen', cat: 'comida', dateISO: '2026-12-24', time: '08:52', amount: -24.50, account: 'Débito •• 4821' },
+          { id: 102, name: 'Paper Daily', cat: 'suscripciones', dateISO: '2026-12-24', time: '06:00', amount: -12.00, account: 'Débito •• 4821' },
+          { id: 103, name: 'Norr Groceries', cat: 'comida', dateISO: '2026-12-23', time: '18:24', amount: -182.00, account: 'Débito •• 4821' },
+          { id: 104, name: 'White & Paper', cat: 'compras', dateISO: '2026-12-23', time: '16:10', amount: -64.00, account: 'Crédito •• 9042' },
+          { id: 105, name: 'Osteria Nove', cat: 'comida', dateISO: '2026-12-22', time: '20:15', amount: -118.00, account: 'Crédito •• 9042' },
+          { id: 106, name: 'Cabify / Metro', cat: 'transporte', dateISO: '2026-12-21', time: '09:05', amount: -36.00, account: 'Débito •• 4821' },
+          { id: 107, name: 'Almuerzo ejecutivo', cat: 'comida', dateISO: '2026-12-20', time: '13:30', amount: -48.00, account: 'Débito •• 4821' },
+          { id: 108, name: 'Cine Lux', cat: 'ocio', dateISO: '2026-12-19', time: '19:40', amount: -68.00, account: 'Débito •• 4821' },
+          { id: 109, name: 'Proyecto Freelance', cat: 'estudio', dateISO: '2026-12-18', time: '11:20', amount: 1250.00, account: 'Depósito directo' },
+          { id: 110, name: 'Supermercado Wong', cat: 'comida', dateISO: '2026-12-16', time: '17:45', amount: -165.50, account: 'Débito •• 4821' },
+          { id: 111, name: 'Salario Diciembre', cat: 'salario', dateISO: '2026-12-15', time: '07:00', amount: 5400.00, account: 'Depósito directo' },
+          { id: 112, name: 'Ropa de verano', cat: 'compras', dateISO: '2026-12-14', time: '15:10', amount: -240.00, account: 'Crédito •• 9042' },
+          { id: 113, name: 'Grifo / Gasolina', cat: 'transporte', dateISO: '2026-12-12', time: '14:20', amount: -94.00, account: 'Débito •• 4821' },
+          { id: 114, name: 'Concierto acústico', cat: 'ocio', dateISO: '2026-12-11', time: '21:00', amount: -145.00, account: 'Crédito •• 9042' },
+          { id: 115, name: 'Tienda Norte Tech', cat: 'compras', dateISO: '2026-12-08', time: '15:50', amount: -222.00, account: 'Crédito •• 9042' },
+          { id: 116, name: 'Restaurante La Mar', cat: 'comida', dateISO: '2026-12-06', time: '14:00', amount: -98.00, account: 'Débito •• 4821' },
+          { id: 117, name: 'Luz e Internet fibra', cat: 'hogar', dateISO: '2026-12-05', time: '10:15', amount: -160.00, account: 'Débito •• 4821' },
+          { id: 118, name: 'Taxi aeropuerto', cat: 'transporte', dateISO: '2026-12-04', time: '06:30', amount: -56.00, account: 'Débito •• 4821' },
+          { id: 119, name: 'Streamify + Cloud', cat: 'suscripciones', dateISO: '2026-12-03', time: '00:05', amount: -82.00, account: 'Débito •• 4821' },
+          { id: 120, name: 'Alquiler diciembre', cat: 'hogar', dateISO: '2026-12-01', time: '08:00', amount: -1620.00, account: 'Débito •• 4821' },
+        ],
+        cardTab: 'debit',
+        cardFrozen: false,
+        cardRevealed: false,
+        activeCreditCardIdx: 0,
+        creditCards: [
+          {
+            id: 'cc-1',
+            alias: 'Mo Platinum',
+            bank: 'Mo Bank',
+            network: 'Visa',
+            last4: '9042',
+            fullNumber: '4532 8910 3312 9042',
+            expiry: '11/28',
+            cvv: '418',
+            limit: 6000,
+            balance: 1420.50,
+            cutoffDay: 18,
+            dueDay: 5,
+            frozen: false,
+            revealed: false,
+            theme: 'from-[#1e1b4b] via-[#4c1d95] to-[#0f172a]',
+          },
+        ],
+        goals: [
+          { id: 'emergency', name: 'Fondo de emergencia', current: 8400, target: 10000, icon: 'shield', color: '#0d9488', note: 'Colchón de 6 meses', custom: false },
+          { id: 'japan', name: 'Viaje a Japón', current: 4190, target: 5500, icon: 'plane', color: '#2563eb', note: 'Abril 2027', custom: false },
+          { id: 'laptop', name: 'Nueva Laptop', current: 1800, target: 2400, icon: 'laptop', color: '#7c3aed', note: 'Renovación trabajo', custom: false },
+        ],
+        // Sample Loans (stored in USD base)
+        loans: [
+          { id: 'ln-1', type: 'lent', person: 'Carlos Mendoza', amount: 350, paid: 100, dueDate: '2027-01-15', note: 'Reparación de auto', settled: false },
+          { id: 'ln-2', type: 'lent', person: 'Lucía Paredes', amount: 180, paid: 180, dueDate: '2026-12-20', note: 'Entradas concierto', settled: true },
+          { id: 'ln-3', type: 'borrowed', person: 'Hermano (Diego)', amount: 260, paid: 60, dueDate: '2027-01-30', note: 'Pasaje aéreo compartido', settled: false },
+        ],
+        sendMode: 'expense',
+        sendCategory: 'comida',
+        sendDateISO: '2026-12-24',
+        // Export & Widget state
+        exportRange: 'all', // 'all' | 'month' | 'week'
+        widgetSize: 'expanded', // 'compact' | 'expanded'
+        widgetMode: 'expense', // 'expense' | 'income'
+        widgetAmount: 15, // in active display currency
+        widgetCategory: 'comida',
+        widgetMethod: 'Yape',
+        widgetConcept: '',
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { ...createInitialState(), ...parsed };
+        }
+      } catch (e) { /* ignore storage errors */ }
+      return createInitialState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) { /* ignore */ }
+    }
+
+    let state = loadState();
+
+    // =========================================================================
+    // 3. CURRENCY & DATE HELPERS
+    // =========================================================================
+    const currencyFactor = () => (state.currency === 'PEN' ? state.exchangeRate : 1);
+    const currencySymbol = () => (state.currency === 'PEN' ? 'S/' : '$');
+    const toDisplayAmount = (usd) => usd * currencyFactor();
+    const toBaseUSD = (disp) => disp / currencyFactor();
+
+    function formatMoney(usd, showCents = false) {
+      const val = usd * currencyFactor();
+      const abs = Math.abs(val);
+      const opts = showCents
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        : { minimumFractionDigits: 0, maximumFractionDigits: 0 };
+      const str = abs.toLocaleString('en-US', opts);
+      const prefix = state.currency === 'PEN' ? 'S/ ' : '$';
+      return `${val < 0 ? '−' : ''}${prefix}${str}`;
+    }
+
+    function formatCompactMoney(usd) {
+      const val = usd * currencyFactor();
+      const sign = val < 0 ? '-' : '+';
+      const abs = Math.abs(val);
+      if (abs >= 1000) return `${sign}${(abs / 1000).toFixed(1)}k`;
+      return `${sign}${Math.round(abs)}`;
+    }
+
+    function setCurrency(curr) {
+      if (state.currency === curr) return;
+      state.currency = curr;
+      saveState();
+      showToast(curr === 'PEN' ? `Moneda: Soles (TC: S/ ${state.exchangeRate.toFixed(2)})` : 'Moneda: Dólares ($ USD)');
+      render();
+    }
+
+    const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const MONTHS_SHORT_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+    function formatDateLabelEs(iso) {
+      if (!iso) return '';
+      if (iso === '2026-12-24') return 'Hoy, 24 dic';
+      if (iso === '2026-12-23') return 'Ayer, 23 dic';
+      const [y, m, d] = iso.split('-').map(Number);
+      return `${d} ${MONTHS_SHORT_ES[m - 1]}`;
+    }
+
+    function formatShortDateEs(d) {
+      return `${d.getDate()} ${MONTHS_SHORT_ES[d.getMonth()]}`;
+    }
+
+    function initialsOf(name) {
+      return name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || '?';
+    }
+
+    // =========================================================================
+    // 4. DERIVED SELECTORS
+    // =========================================================================
+    const totalWorth = () => state.accounts.everyday + state.accounts.savings + state.accounts.invested;
+
+    function getSpentByCategory(period = 'month') {
+      const map = {};
+      BUDGET_KEYS.forEach((k) => { map[k] = 0; });
+      state.transactions.forEach((t) => {
+        if (t.amount < 0 && map[t.cat] !== undefined) {
+          const isWeek = t.dateISO >= '2026-12-18' && t.dateISO <= '2026-12-24';
+          if (period === 'month' || isWeek) {
+            map[t.cat] += Math.abs(t.amount);
+          }
+        }
+      });
+      return map;
+    }
+
+    function getBudgetStats() {
+      const spent = getSpentByCategory('month');
+      let totalRemaining = 0, totalLimit = 0, totalSpent = 0;
+      const items = BUDGET_KEYS.map((key) => {
+        const limit = state.budgetLimits[key] || 0;
+        const s = spent[key] || 0;
+        const left = limit - s;
+        totalLimit += limit;
+        totalSpent += s;
+        totalRemaining += left;
+        return { key, ...CATEGORIES[key], limit, spent: s, left, pct: limit > 0 ? (s / limit) * 100 : 0, isOver: left < 0 };
+      });
+      const perDay = Math.max(0, Math.round(totalRemaining / DAYS_LEFT_IN_DEC));
+      const overItem = items.find((i) => i.isOver);
+      const donorItem = overItem ? [...items].filter((i) => !i.isOver && i.left >= Math.abs(overItem.left) + 1).sort((a, b) => b.left - a.left)[0] : null;
+      const moveAmount = overItem ? Math.ceil(Math.abs(overItem.left) / 5) * 5 : 0;
+      return { items, totalLimit, totalSpent, totalRemaining, perDay, overItem, donorItem, moveAmount };
+    }
+
+    function getFlowStats() {
+      const spent = getSpentByCategory('month');
+      const salario = state.transactions.filter((t) => t.amount > 0 && t.cat === 'salario').reduce((a, b) => a + b.amount, 0);
+      const estudio = state.transactions.filter((t) => t.amount > 0 && t.cat !== 'salario').reduce((a, b) => a + b.amount, 0);
+      const totalIn = salario + estudio;
+      const ahorro = state.sankeyAllocations.ahorro;
+      const invested = state.sankeyAllocations.invested;
+      const totalExpenses = BUDGET_KEYS.reduce((acc, k) => acc + (spent[k] || 0), 0);
+      const disponible = Math.max(0, totalIn - totalExpenses - ahorro - invested);
+      return { salario, estudio, totalIn, outputs: { ...spent, ahorro, invested, disponible }, totalExpenses };
+    }
+
+    function buildLookAheadData() {
+      const horizon = state.aheadHorizon;
+      const base = state.accounts.everyday;
+      const dailySaveBonus = state.whatIf.tenLessDay ? 10 : 0;
+      const gymMonthlySave = state.whatIf.stopGym ? 55 : 0;
+      const startDate = new Date(2026, 11, 24);
+      const events = [], points = [];
+      let balance = base, minVal = balance, minIdx = 0;
+
+      for (let i = 0; i <= horizon; i++) {
+        const d = new Date(startDate);
+        d.setDate(startDate.getDate() + i);
+        const day = d.getDate(), month = d.getMonth();
+        const label = formatShortDateEs(d);
+        const dayEvents = [];
+
+        if (i > 0) balance -= (46 - dailySaveBonus);
+        if (day === 1 && i > 0) { balance -= 1620; dayEvents.push({ name: 'Alquiler', amount: -1620, icon: 'home' }); }
+        if (day === 5 && i > 0) { balance += 2700; dayEvents.push({ name: 'Nómina (quincena)', amount: 2700, icon: 'wallet' }); }
+        if (day === 15 && i > 0) {
+          if (!state.whatIf.noStudioWork) { balance += 1250; dayEvents.push({ name: 'Estudio / Extra', amount: 1250, icon: 'briefcase' }); }
+          balance -= (55 - gymMonthlySave);
+          if (!state.whatIf.stopGym) dayEvents.push({ name: 'Gimnasio Pulse', amount: -55, icon: 'dumbbell' });
+        }
+        if (day === 18 && i > 0) { balance -= 3; dayEvents.push({ name: 'Cloud Drive', amount: -3, icon: 'cloud' }); }
+        if (day === 20 && i > 0) { balance -= 240; dayEvents.push({ name: 'Dentista', amount: -240, icon: 'heart' }); }
+        if (day === 25 && i > 0) { balance += 2700; dayEvents.push({ name: 'Nómina (cierre)', amount: 2700, icon: 'wallet' }); }
+        if (day === 31 && month === 0) { balance -= 380; dayEvents.push({ name: 'Cierre de mes', amount: -380, icon: 'receipt' }); }
+        if (state.whatIf.flightsMarch && month === 2 && day === 10) { balance -= 680; dayEvents.push({ name: 'Vuelos en marzo', amount: -680, icon: 'plane' }); }
+
+        const val = Math.round(balance);
+        points.push({ i, date: d, label, balance: val, events: dayEvents });
+        dayEvents.forEach((ev) => events.push({ idx: i, dateLabel: label, ...ev, after: val }));
+        if (val < minVal) { minVal = val; minIdx = i; }
+      }
+      const avg = Math.round(points.reduce((a, p) => a + p.balance, 0) / points.length);
+      const endBal = points[points.length - 1].balance;
+      const netFlow = endBal - base;
+      const totalIncome = events.filter((e) => e.amount > 0).reduce((a, e) => a + e.amount, 0);
+      const savingsRate = totalIncome > 0 ? Math.max(0, Math.round((netFlow / totalIncome) * 100)) : 0;
+      const dailyBurn = Math.max(15, 46 - dailySaveBonus + 52);
+      const cushionDays = Math.max(1, Math.round(Math.max(0, base) / dailyBurn));
+      return { points, events, minVal, minIdx, minLabel: points[minIdx].label, avg, endBal, netFlow, savingsRate, cushionDays };
+    }
+
+    // =========================================================================
+    // 5. ICONS SVG
+    // =========================================================================
+    function getIconSVG(type, size = 18) {
+      const map = {
+        home: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>`,
+        utensils: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>`,
+        bag: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
+        ticket: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>`,
+        bus: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/></svg>`,
+        repeat: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`,
+        piggy: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><circle cx="16" cy="11" r="1"/></svg>`,
+        trend: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`,
+        wallet: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>`,
+        briefcase: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`,
+        handshake: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>`,
+        plane: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`,
+        shield: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+        laptop: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4"/></svg>`,
+        heart: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+        cloud: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
+        dumbbell: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/></svg>`,
+        receipt: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h4"/></svg>`,
+        plus: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`,
+        trash: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`,
+        refresh: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>`,
+        edit: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+        search: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`,
+        check: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      };
+      return map[type] || map.bag;
+    }
+
+    // =========================================================================
+    // 6. CORE UI HELPERS
+    // =========================================================================
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      toast.classList.remove('hidden', 'toast-anim');
+      void toast.offsetWidth;
+      toast.classList.add('toast-anim');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3050);
+    }
+
+    function navigate(screen) {
+      state.screen = screen;
+      saveState();
+      document.getElementById('scroll-container').scrollTo({ top: 0, behavior: 'smooth' });
+      render();
+    }
+
+    function resetAllData() {
+      const cur = state.screen;
+      state = createInitialState();
+      state.screen = cur;
+      saveState();
+      showToast('Datos restaurados al estado inicial');
+      render();
+    }
+
+    function renderHeader() {
+      const header = document.getElementById('screen-header');
+      const configs = {
+        home:     { over: 'Jueves, 24 Dic', title: 'Buenos días', back: false },
+        budgets:  { over: `Diciembre, quedan ${DAYS_LEFT_IN_DEC} días`, title: 'Presupuestos', back: true },
+        flow:     { over: 'Diciembre 2026', title: 'Flujo de dinero', back: true },
+        activity: { over: `${state.transactions.length} movimientos`, title: 'Actividad', back: false },
+        calendar: { over: 'Resumen por día', title: 'Calendario', back: false },
+        ahead:    { over: `Próximos ${state.aheadHorizon} días`, title: 'Proyección', back: false },
+        cards:    { over: 'Débito y crédito', title: 'Tarjetas', back: false },
+        goals:    { over: `${formatMoney(state.accounts.savings)} ahorrados`, title: 'Metas', back: false },
+        loans:    { over: 'Control de deudas', title: 'Préstamos', back: false },
+        export:   { over: 'Excel (.xlsx) y CSV', title: 'Exportar datos', back: false },
+        widget:   { over: 'Acceso rápido de consumo', title: 'Widget', back: false },
+      };
+      const cfg = configs[state.screen] || configs.home;
+
+      header.innerHTML = `
+        <div class="flex min-w-0 items-center gap-2">
+          ${cfg.back ? `
+            <button type="button" aria-label="Volver" onclick="navigate('home')" class="glass-btn flex size-[36px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#17171a]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+          ` : ''}
+          <div class="min-w-0">
+            <p class="truncate text-[11px] font-medium text-[#5b5962]">${cfg.over}</p>
+            <h1 class="truncate text-[21px] font-bold leading-[1.1] tracking-[-0.035em] text-[#17171a]">${cfg.title}</h1>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <div class="flex flex-col items-end gap-0.5">
+            <div class="flex rounded-full border border-white/85 bg-white/65 p-[2px] shadow-sm backdrop-blur-md">
+              <button type="button" onclick="setCurrency('PEN')" class="cursor-pointer rounded-full px-2 py-[2.5px] text-[10.5px] font-bold transition-all ${state.currency === 'PEN' ? 'bg-[#17171a] text-white' : 'text-[#5b5962]'}">S/</button>
+              <button type="button" onclick="setCurrency('USD')" class="cursor-pointer rounded-full px-2 py-[2.5px] text-[10.5px] font-bold transition-all ${state.currency === 'USD' ? 'bg-[#17171a] text-white' : 'text-[#5b5962]'}">$</button>
+            </div>
+            <button type="button" onclick="openExchangeRateSheet()" class="cursor-pointer px-1 text-[9.5px] font-semibold text-[#5b5962] hover:text-[#17171a]">TC: S/ ${state.exchangeRate.toFixed(2)}</button>
+          </div>
+          ${cfg.back ? `
+            <button type="button" aria-label="Restablecer" onclick="resetAllData()" class="glass-btn flex size-[34px] cursor-pointer items-center justify-center rounded-full text-[#17171a]">
+              ${getIconSVG('refresh', 15)}
+            </button>
+          ` : `
+            <button type="button" aria-label="Notificaciones" onclick="showToast('Paper Daily fue pagado, ${formatMoney(12)}')" class="glass-btn relative flex size-[34px] cursor-pointer items-center justify-center rounded-full text-[#17171a]">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              <span class="absolute right-[7px] top-[6px] size-[6.5px] rounded-full bg-[#ff3b30] ring-2 ring-white/90"></span>
+            </button>
+            <button type="button" aria-label="Restablecer datos" onclick="resetAllData()" title="Restablecer datos demo" class="size-[34px] shrink-0 cursor-pointer overflow-hidden rounded-full border-[1.5px] border-white/90 bg-gradient-to-br from-sky-400 to-indigo-500 shadow-sm flex items-center justify-center text-[11px] font-bold text-white">AR</button>
+          `}
+        </div>
+      `;
+    }
+
+    function updateNavDock() {
+      const tabMap = { home: 'home', budgets: 'home', flow: 'home', activity: 'activity', calendar: 'calendar', ahead: 'ahead', cards: 'cards', goals: 'goals', loans: 'loans', export: 'export', widget: 'widget' };
+      const active = tabMap[state.screen] || 'home';
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const isActive = btn.dataset.tab === active;
+        btn.classList.toggle('bg-white', isActive);
+        btn.classList.toggle('text-[#17171a]', isActive);
+        btn.classList.toggle('shadow-[0_4px_12px_rgba(0,0,0,0.08)]', isActive);
+        btn.classList.toggle('text-[#5b5962]', !isActive);
+      });
+    }
+
+    // =========================================================================
+    // 7. SCREEN: HOME (Inicio)
+    // =========================================================================
+    function renderAreaChart(data, { width = 326, height = 96 } = {}) {
+      const min = Math.min(...data) * 0.96, max = Math.max(...data) * 1.02;
+      const padTop = 10, padBottom = 6, usableH = height - padTop - padBottom;
+      const pts = data.map((v, i) => ({
+        x: (i / (data.length - 1)) * width,
+        y: padTop + usableH - ((v - min) / (max - min || 1)) * usableH,
+        v, i,
+      }));
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${width} ${height} L 0 ${height} Z`;
+      const ap = pts[pts.length - 1];
+      const gradId = `g-${Math.random().toString(36).slice(2, 7)}`;
+      const pillVal = `${currencySymbol()}${(ap.v * currencyFactor()).toFixed(1)}K`;
+
+      return `
+        <div class="relative w-full pt-8" data-chart-wrap>
+          <div class="chart-pill pointer-events-none absolute top-0 rounded-full bg-[#17171a] px-3 py-1 text-[12px] font-semibold text-white shadow-md transition-all duration-75"
+               style="left:${Math.min(Math.max((ap.x / width) * 100, 14), 80)}%;transform:translateX(-50%);">${pillVal}</div>
+          <svg viewBox="0 0 ${width} ${height}" class="h-[96px] w-full overflow-visible touch-none" data-pts='${JSON.stringify(pts)}' data-width="${width}">
+            <defs>
+              <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#17171a" stop-opacity="0.16"/>
+                <stop offset="100%" stop-color="#17171a" stop-opacity="0.01"/>
+              </linearGradient>
+            </defs>
+            <line x1="0" y1="${padTop}" x2="${width}" y2="${padTop}" stroke="rgba(23,23,26,0.08)" stroke-width="1"/>
+            <line x1="0" y1="${padTop + usableH * 0.5}" x2="${width}" y2="${padTop + usableH * 0.5}" stroke="rgba(23,23,26,0.08)" stroke-width="1"/>
+            <line x1="0" y1="${height}" x2="${width}" y2="${height}" stroke="rgba(23,23,26,0.09)" stroke-width="1"/>
+            <path d="${areaPath}" fill="url(#${gradId})"/>
+            <path d="${linePath}" fill="none" stroke="#17171a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle class="chart-dot" cx="${ap.x}" cy="${ap.y}" r="5" fill="#17171a" stroke="#ffffff" stroke-width="2.5"/>
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderHome() {
+      const total = totalWorth();
+      const budget = getBudgetStats();
+      const ahead = buildLookAheadData();
+      const spentMap = getSpentByCategory(state.summaryPeriod);
+      const breakdown = BUDGET_KEYS.map((k) => ({ ...CATEGORIES[k], amount: spentMap[k] || 0 }))
+        .filter((i) => i.amount > 0).sort((a, b) => b.amount - a.amount);
+      const grandSpent = breakdown.reduce((a, b) => a + b.amount, 0);
+      breakdown.forEach((b) => { b.pct = grandSpent > 0 ? Math.round((b.amount / grandSpent) * 100) : 0; });
+      const topCat = breakdown[0];
+      const budgetMeterPct = Math.min(100, Math.round((budget.totalSpent / Math.max(1, budget.totalLimit)) * 100));
+
+      const donutSize = 84, stroke = 10, r = (donutSize - stroke) / 2, circ = 2 * Math.PI * r;
+      let offset = 0;
+      const donutArcs = breakdown.map((item) => {
+        const seg = grandSpent > 0 ? (item.amount / grandSpent) * circ : 0;
+        const el = `<circle cx="${donutSize/2}" cy="${donutSize/2}" r="${r}" fill="none" stroke="${item.color}" stroke-width="${stroke}" stroke-dasharray="${Math.max(seg - 2, 0)} ${circ}" stroke-dashoffset="${-offset}" stroke-linecap="round"/>`;
+        offset += seg;
+        return el;
+      }).join('');
+
+      return `
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <div class="flex items-center justify-between text-[13px] font-medium text-[#5b5962]">
+            <span>Todo tu dinero</span>
+            <span class="rounded-full bg-[#ccf2e2] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#126646]">+${formatMoney(2100)}</span>
+          </div>
+          <div class="text-[35px] font-bold leading-none tracking-[-0.045em]">${formatMoney(total, true)}</div>
+          ${renderAreaChart(state.worthData)}
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" onclick="navigate('ahead')" class="glass-compact flex cursor-pointer flex-col gap-0.5 rounded-[16px] px-2.5 py-2 text-left">
+              <span class="flex items-center gap-1 text-[10.5px] font-medium text-[#5b5962]"><i class="size-[6.5px] rounded-full bg-[#3b82f6]"></i>Diario</span>
+              <span class="text-[13px] font-bold tracking-[-0.02em]">${formatMoney(state.accounts.everyday)}</span>
+            </button>
+            <button type="button" onclick="navigate('goals')" class="glass-compact flex cursor-pointer flex-col gap-0.5 rounded-[16px] px-2.5 py-2 text-left">
+              <span class="flex items-center gap-1 text-[10.5px] font-medium text-[#5b5962]"><i class="size-[6.5px] rounded-full bg-[#f43f5e]"></i>Ahorros</span>
+              <span class="text-[13px] font-bold tracking-[-0.02em]">${formatMoney(state.accounts.savings)}</span>
+            </button>
+            <button type="button" onclick="showToast('Portafolio Invertido: +11.4% anual')" class="glass-compact flex cursor-pointer flex-col gap-0.5 rounded-[16px] px-2.5 py-2 text-left">
+              <span class="flex items-center gap-1 text-[10.5px] font-medium text-[#5b5962]"><i class="size-[6.5px] rounded-full bg-[#10b981]"></i>Invertido</span>
+              <span class="text-[13px] font-bold tracking-[-0.02em]">${formatMoney(state.accounts.invested)}</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Quick sub-view buttons -->
+        <div class="grid grid-cols-4 gap-1.5 view-enter">
+          <button type="button" onclick="navigate('budgets')" class="glass-btn flex cursor-pointer items-center justify-center rounded-full py-2 text-[11px] font-semibold">Presupuestos</button>
+          <button type="button" onclick="navigate('flow')" class="glass-btn flex cursor-pointer items-center justify-center rounded-full py-2 text-[11px] font-semibold">Flujo</button>
+          <button type="button" onclick="navigate('export')" class="glass-btn flex cursor-pointer items-center justify-center rounded-full py-2 text-[11px] font-semibold">Excel</button>
+          <button type="button" onclick="navigate('widget')" class="glass-btn flex cursor-pointer items-center justify-center rounded-full py-2 text-[11px] font-semibold">⚡ Widget</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" onclick="navigate('budgets')" class="glass-card view-enter flex cursor-pointer flex-col gap-2 p-4 text-left active:scale-[0.98]">
+            <span class="text-[12px] font-medium text-[#5b5962]">Libre para gastar</span>
+            <span class="text-[24px] font-bold leading-none tracking-[-0.04em]">${formatMoney(budget.perDay)}<span class="ml-1 text-[11px] font-medium text-[#5b5962]">/día</span></span>
+            <div class="mt-1 h-[6px] w-full overflow-hidden rounded-full bg-black/10">
+              <div class="h-full rounded-full bg-[#17171a] transition-all" style="width:${budgetMeterPct}%"></div>
+            </div>
+          </button>
+          <button type="button" onclick="navigate('ahead')" class="glass-card view-enter flex cursor-pointer flex-col gap-2 p-4 text-left active:scale-[0.98]">
+            <span class="text-[12px] font-medium text-[#5b5962]">Día más ajustado</span>
+            <span class="text-[24px] font-bold leading-none tracking-[-0.04em]">${ahead.minLabel}</span>
+            <span class="text-[11.5px] font-medium text-[#5b5962]">${formatMoney(ahead.minVal)} quedan</span>
+          </button>
+        </div>
+
+        <!-- Spending Summary Card -->
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[15.5px] font-bold tracking-[-0.02em]">Resumen de gastos</h2>
+              <p class="text-[11px] text-[#5b5962]">${state.summaryPeriod === 'week' ? 'Esta semana' : 'Este mes'} · en vivo</p>
+            </div>
+            <div class="flex rounded-full bg-black/[0.06] p-0.5">
+              <button type="button" onclick="state.summaryPeriod='week'; render();" class="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold ${state.summaryPeriod === 'week' ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Semana</button>
+              <button type="button" onclick="state.summaryPeriod='month'; render();" class="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold ${state.summaryPeriod === 'month' ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Mes</button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3 rounded-[18px] bg-white/55 p-3">
+            <div class="relative flex shrink-0 items-center justify-center" style="width:${donutSize}px;height:${donutSize}px;">
+              <svg width="${donutSize}" height="${donutSize}" viewBox="0 0 ${donutSize} ${donutSize}" class="-rotate-90">
+                <circle cx="${donutSize/2}" cy="${donutSize/2}" r="${r}" fill="none" stroke="rgba(23,23,26,0.08)" stroke-width="${stroke}"/>
+                ${donutArcs}
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span class="text-[9px] text-[#5b5962]">Total</span>
+                <span class="text-[11px] font-bold">${formatMoney(grandSpent)}</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-[10px] font-semibold uppercase tracking-wide text-[#5b5962]">Mayor gasto</p>
+              ${topCat ? `
+                <div class="mt-0.5 flex items-center gap-1.5">
+                  <span class="flex size-6 items-center justify-center rounded-[8px]" style="background:${topCat.bg};color:${topCat.color}">${getIconSVG(topCat.icon, 13)}</span>
+                  <span class="truncate text-[14px] font-bold">${topCat.label}</span>
+                </div>
+                <p class="mt-1 text-[18px] font-bold leading-none">${formatMoney(topCat.amount)} <span class="ml-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background:${topCat.bg};color:${topCat.color}">${topCat.pct}%</span></p>
+              ` : '<p class="text-[12px] text-[#5b5962]">Sin gastos</p>'}
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            ${breakdown.slice(0, 4).map((item) => `
+              <div class="flex flex-col gap-1">
+                <div class="flex justify-between text-[11.5px]">
+                  <span class="flex items-center gap-1.5 font-semibold"><i class="size-2 rounded-full" style="background:${item.color}"></i>${item.label}</span>
+                  <span class="font-semibold">${formatMoney(item.amount)} <span class="font-medium text-[#5b5962]">${item.pct}%</span></span>
+                </div>
+                <div class="h-[5px] w-full overflow-hidden rounded-full bg-black/[0.07]">
+                  <div class="h-full rounded-full transition-all duration-500" style="width:${item.pct}%;background:${item.color}"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <!-- Latest 5 transactions -->
+        <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[16px] font-bold">Últimos</h2>
+            <button type="button" onclick="navigate('activity')" class="glass-btn cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold">Ver todo</button>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            ${state.transactions.slice(0, 5).map((t) => {
+              const c = CATEGORIES[t.cat] || CATEGORIES.compras;
+              return `
+                <button type="button" onclick="openTxSheet(${t.id})" class="flex w-full cursor-pointer items-center justify-between rounded-[14px] px-1 py-2 text-left hover:bg-white/45">
+                  <div class="flex min-w-0 items-center gap-2.5">
+                    <div class="flex size-[36px] shrink-0 items-center justify-center rounded-[11px]" style="background:${c.bg};color:${c.color}">${getIconSVG(c.icon, 16)}</div>
+                    <div class="min-w-0">
+                      <p class="truncate text-[13.5px] font-semibold">${t.name}</p>
+                      <p class="text-[11px] text-[#5b5962]">${c.short} · ${formatDateLabelEs(t.dateISO)}</p>
+                    </div>
+                  </div>
+                  <span class="ml-2 shrink-0 text-[13.5px] font-semibold ${t.amount > 0 ? 'text-[#126646]' : ''}">${t.amount > 0 ? '+' : ''}${formatMoney(t.amount, true)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 8. SCREEN: BUDGETS (Editable Liquid-Wave Columns)
+    // =========================================================================
+    function renderBudgets() {
+      const b = getBudgetStats();
+      const selected = b.items.find((i) => i.key === state.selectedBudgetKey) || b.items[0];
+      const colHeight = 240;
+
+      return `
+        <div class="view-enter flex items-end justify-between px-1 pb-1">
+          <div>
+            <p class="text-[12.5px] font-medium text-[#5b5962]">Aún libre</p>
+            <p class="text-[36px] font-bold leading-none tracking-[-0.045em]">${formatMoney(b.totalRemaining)}</p>
+          </div>
+          <div class="flex flex-col items-end gap-1.5">
+            <button type="button" onclick="openEditAllBudgetsSheet()" class="flex cursor-pointer items-center gap-1 rounded-full bg-[#17171a] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-sm active:scale-95">
+              ${getIconSVG('edit', 12)}<span>Editar límites</span>
+            </button>
+            <p class="text-[12px] font-semibold text-[#5b5962]">${formatMoney(b.perDay)} <span class="font-medium">al día</span></p>
+          </div>
+        </div>
+
+        <!-- 6 Liquid-Wave Columns -->
+        <div class="view-enter grid grid-cols-6 gap-1.5 pt-2">
+          ${b.items.map((item) => {
+            const fillPct = Math.min(92, Math.max(18, item.pct * 0.78));
+            const topPos = Math.max(10, Math.min(72, 100 - fillPct));
+            const isSel = state.selectedBudgetKey === item.key;
+            const liquidColorTop = item.isOver ? '#e15b64' : '#55555d';
+            const liquidColorBot = item.isOver ? '#a84750' : '#9c9aa3';
+            return `
+              <button type="button" onclick="state.selectedBudgetKey='${item.key}'; openEditBudgetSheet('${item.key}');" class="flex cursor-pointer flex-col items-center gap-1.5 focus:outline-none">
+                <div class="relative w-full overflow-hidden rounded-full border ${isSel ? 'border-[#17171a]/50 ring-2 ring-[#17171a]/15' : 'border-white/80'} bg-[#fdf0e6]/75 shadow-[inset_0_2px_10px_rgba(255,255,255,0.75)]" style="height:${colHeight}px;">
+                  <div class="absolute inset-x-0 bottom-0 transition-all duration-500" style="height:${fillPct}%;background:linear-gradient(180deg, ${liquidColorTop} 0%, ${liquidColorBot} 100%);">
+                    <svg class="liquid-wave absolute -top-[10px] left-0 h-[14px] w-[160%]" viewBox="0 0 120 14" preserveAspectRatio="none">
+                      <path d="M0 7 Q 15 0, 30 7 T 60 7 T 90 7 T 120 7 L 120 14 L 0 14 Z" fill="${liquidColorTop}"/>
+                    </svg>
+                  </div>
+                  <div class="absolute left-1/2 z-10 -translate-x-1/2 rounded-full bg-[#17171a] px-1.5 py-[3px] text-[8px] font-bold text-white shadow-md whitespace-nowrap" style="top:${topPos - 4}%;">${formatMoney(item.limit)}</div>
+                  <div class="absolute bottom-2 left-1/2 z-10 flex size-7 -translate-x-1/2 items-center justify-center rounded-[10px] bg-white/95 text-[#17171a] shadow-sm">${getIconSVG(item.icon, 13)}</div>
+                </div>
+                <div class="text-center leading-tight">
+                  <p class="max-w-[54px] truncate text-[10px] font-semibold">${item.short}</p>
+                  <p class="text-[8.5px] font-semibold ${item.isOver ? 'text-[#dc2626]' : 'text-[#5b5962]'}">${item.isOver ? `${formatMoney(Math.abs(item.left))} exc.` : `${formatMoney(item.left)} lib.`}</p>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${b.overItem && b.donorItem ? `
+          <section class="glass-card view-enter flex items-center justify-between gap-3 p-3.5">
+            <div class="flex min-w-0 items-center gap-3">
+              <div class="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-[#fee2e2] text-[#dc2626]">${getIconSVG(b.overItem.icon, 18)}</div>
+              <div class="min-w-0">
+                <p class="truncate text-[13.5px] font-bold">${b.overItem.label} está excedido</p>
+                <p class="text-[12px] text-[#5b5962]">¿Mover ${formatMoney(b.moveAmount)} desde ${b.donorItem.label}?</p>
+              </div>
+            </div>
+            <button type="button" onclick="rebalanceBudget('${b.donorItem.key}','${b.overItem.key}',${b.moveAmount})" class="shrink-0 cursor-pointer rounded-full bg-[#17171a] px-4 py-2 text-[12px] font-semibold text-white shadow-md active:scale-95">Mover</button>
+          </section>
+        ` : `
+          <section class="glass-card view-enter flex items-center gap-3 p-3.5">
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-[#ccf2e2] text-[#126646]">${getIconSVG('check', 16)}</div>
+            <p class="text-[13px] font-semibold text-[#126646]">Todas las categorías están dentro de su presupuesto.</p>
+          </section>
+        `}
+
+        <section class="glass-card view-enter flex items-center justify-between p-4">
+          <div class="flex items-center gap-2.5">
+            <span class="flex size-9 items-center justify-center rounded-[12px]" style="background:${selected.bg};color:${selected.color}">${getIconSVG(selected.icon, 16)}</span>
+            <div>
+              <h3 class="text-[14.5px] font-bold">${selected.label}</h3>
+              <p class="text-[11.5px] text-[#5b5962]">${formatMoney(selected.spent)} gastados de ${formatMoney(selected.limit)}</p>
+            </div>
+          </div>
+          <button type="button" onclick="openEditBudgetSheet('${selected.key}')" class="glass-btn cursor-pointer rounded-full px-3 py-1.5 text-[11.5px] font-semibold">Editar</button>
+        </section>
+      `;
+    }
+
+    function rebalanceBudget(fromKey, toKey, amount) {
+      state.budgetLimits[fromKey] -= amount;
+      state.budgetLimits[toKey] += amount;
+      saveState();
+      showToast(`Moviste ${formatMoney(amount)} de ${CATEGORIES[fromKey].label} a ${CATEGORIES[toKey].label}`);
+      render();
+    }
+
+    // =========================================================================
+    // 9. SCREEN: MONEY FLOW (Sankey)
+    // =========================================================================
+    function renderFlow() {
+      const f = getFlowStats();
+      const total = Math.max(1, f.totalIn);
+      const W = 340, midY = 82, botY = 210, usableW = W - 16, gap = 3;
+      let curX = 8;
+      const rawTotal = FLOW_KEYS.reduce((a, k) => a + Math.max(60, f.outputs[k] || 0), 0);
+      const bands = FLOW_KEYS.map((k) => {
+        const val = f.outputs[k] || 0;
+        const w = Math.max(14, (Math.max(60, val) / rawTotal) * (usableW - gap * (FLOW_KEYS.length - 1)));
+        const b = { key: k, x: curX, w, val, cx: curX + w / 2 };
+        curX += w + gap;
+        return b;
+      });
+      const salW = Math.round((f.salario / total) * (usableW - 12));
+      const estW = usableW - 12 - salW;
+      const selectedKey = state.selectedFlowKey;
+      const selCat = CATEGORIES[selectedKey] || CATEGORIES.comida;
+      const selVal = f.outputs[selectedKey] || 0;
+      const selPct = Math.round((selVal / total) * 100);
+      const selTx = state.transactions.filter((t) => t.cat === selectedKey && t.amount < 0);
+
+      return `
+        <div class="view-enter relative overflow-hidden rounded-[26px] border border-white/60 bg-white/25 p-2 backdrop-blur-sm">
+          <svg viewBox="0 0 ${W} 224" class="h-auto w-full">
+            <path d="M 10 26 C 10 56, 36 52, 36 74 L ${10 + salW} 74 C ${10 + salW} 52, ${10 + salW} 48, ${10 + salW} 26 Z" fill="rgba(164,136,104,0.42)"/>
+            <path d="M ${18 + salW} 26 C ${18 + salW} 52, ${W - 22 - estW/2} 52, ${W - 22 - estW/2} 74 L ${W - 14} 74 C ${W - 14} 54, ${W - 14} 46, ${W - 14} 26 Z" fill="rgba(164,136,104,0.32)"/>
+            <text x="${10 + salW/2}" y="15" text-anchor="middle" fill="#5b5962" font-size="10" font-weight="500">Salario</text>
+            <text x="${10 + salW/2}" y="29" text-anchor="middle" fill="#17171a" font-size="12" font-weight="700">${formatMoney(f.salario)}</text>
+            <text x="${18 + salW + estW/2}" y="15" text-anchor="middle" fill="#5b5962" font-size="10" font-weight="500">Extra</text>
+            <text x="${18 + salW + estW/2}" y="29" text-anchor="middle" fill="#17171a" font-size="11.5" font-weight="700">${formatMoney(f.estudio)}</text>
+            ${bands.map((b, idx) => {
+              const topStart = 20 + (idx / bands.length) * (W - 40);
+              const topEnd = topStart + (W - 40) / bands.length - 2;
+              const isSel = b.key === selectedKey;
+              const midCx = (topStart + topEnd) / 2;
+              return `
+                <g class="cursor-pointer" onclick="state.selectedFlowKey='${b.key}'; render();">
+                  <path d="M ${topStart.toFixed(1)} ${midY + 12} C ${topStart.toFixed(1)} 148, ${b.x.toFixed(1)} 146, ${b.x.toFixed(1)} ${botY} L ${(b.x + b.w).toFixed(1)} ${botY} C ${(b.x + b.w).toFixed(1)} 146, ${topEnd.toFixed(1)} 148, ${topEnd.toFixed(1)} ${midY + 12} Z" fill="${isSel ? '#17171a' : 'rgba(176,138,128,0.34)'}"/>
+                  <path d="M ${midCx.toFixed(1)} ${midY + 14} C ${midCx.toFixed(1)} 148, ${b.cx.toFixed(1)} 146, ${b.cx.toFixed(1)} ${botY - 2}" fill="none" stroke="${isSel ? 'rgba(255,255,255,0.85)' : 'rgba(23,23,26,0.22)'}" stroke-width="1.3" stroke-dasharray="2 8" class="sankey-dash"/>
+                </g>
+              `;
+            }).join('')}
+            <rect x="20" y="${midY - 12}" width="${W - 40}" height="28" rx="14" fill="#17171a"/>
+            <text x="${W/2}" y="${midY + 6}" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Ingresaron ${formatMoney(f.totalIn)}</text>
+          </svg>
+        </div>
+        <div class="view-enter grid grid-cols-3 gap-2">
+          ${FLOW_KEYS.map((k) => {
+            const c = CATEGORIES[k];
+            const isSel = selectedKey === k;
+            return `
+              <button type="button" onclick="state.selectedFlowKey='${k}'; render();" class="glass-compact flex cursor-pointer flex-col gap-0.5 rounded-[16px] px-2.5 py-2 text-left ${isSel ? 'ring-2 ring-[#17171a] bg-white/88' : ''}">
+                <span class="flex items-center gap-1 truncate text-[10px] font-medium text-[#5b5962]"><i class="size-[6px] shrink-0 rounded-full" style="background:${c.color}"></i>${c.short}</span>
+                <span class="text-[13px] font-bold">${formatMoney(f.outputs[k] || 0)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <section class="glass-card view-enter flex flex-col gap-2 p-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[15.5px] font-bold">${selCat.label}</h3>
+            <span class="text-[12px] font-medium text-[#5b5962]">${selPct}% de lo ingresado</span>
+          </div>
+          <div class="h-2 w-full overflow-hidden rounded-full bg-black/10"><div class="h-full rounded-full" style="width:${Math.min(100, selPct * 2)}%;background:${selCat.color}"></div></div>
+          <div class="flex flex-col divide-y divide-black/[0.06] pt-1">
+            ${selTx.length > 0 ? selTx.map((t) => `<div class="flex justify-between py-2 text-[13px]"><span class="font-medium">${t.name}</span><span class="font-semibold">${formatMoney(Math.abs(t.amount))}</span></div>`).join('') : `<p class="py-2 text-[12px] text-[#5b5962]">Asignación mensual de ${formatMoney(selVal)}.</p>`}
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 10. SCREEN: ACTIVITY (NEW TAB - Registro de actividad)
+    // =========================================================================
+    function renderActivity() {
+      const q = state.activitySearch.trim().toLowerCase();
+      const filtered = state.transactions.filter((t) => {
+        if (state.activityType === 'expense' && t.amount >= 0) return false;
+        if (state.activityType === 'income' && t.amount <= 0) return false;
+        if (state.activityCat !== 'all' && t.cat !== state.activityCat) return false;
+        if (q && !t.name.toLowerCase().includes(q) && !(CATEGORIES[t.cat]?.label || '').toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => (b.dateISO + b.time).localeCompare(a.dateISO + a.time));
+
+      const totalIn = filtered.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+      const totalOut = filtered.filter((t) => t.amount < 0).reduce((a, t) => a + Math.abs(t.amount), 0);
+      const net = totalIn - totalOut;
+
+      // Group by dateISO
+      const groups = {};
+      filtered.forEach((t) => {
+        if (!groups[t.dateISO]) groups[t.dateISO] = [];
+        groups[t.dateISO].push(t);
+      });
+      const dateKeys = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+      return `
+        <!-- Summary Strip -->
+        <div class="view-enter grid grid-cols-3 gap-2">
+          <div class="glass-card p-3 text-center">
+            <p class="text-[10.5px] font-medium text-[#5b5962]">Ingresos</p>
+            <p class="mt-0.5 text-[13.5px] font-bold text-[#126646]">+${formatMoney(totalIn)}</p>
+          </div>
+          <div class="glass-card p-3 text-center">
+            <p class="text-[10.5px] font-medium text-[#5b5962]">Gastos</p>
+            <p class="mt-0.5 text-[13.5px] font-bold text-rose-600">−${formatMoney(totalOut)}</p>
+          </div>
+          <div class="glass-card p-3 text-center">
+            <p class="text-[10.5px] font-medium text-[#5b5962]">Neto</p>
+            <p class="mt-0.5 text-[13.5px] font-bold ${net >= 0 ? 'text-[#126646]' : 'text-[#17171a]'}">${net >= 0 ? '+' : ''}${formatMoney(net)}</p>
+          </div>
+        </div>
+
+        <!-- Search + Filters -->
+        <section class="glass-card view-enter flex flex-col gap-2.5 p-3.5">
+          <div class="flex items-center gap-2 rounded-full bg-white/80 px-3.5 py-2 border border-black/5">
+            <span class="text-[#5b5962]">${getIconSVG('search', 15)}</span>
+            <input type="text" value="${state.activitySearch}" oninput="state.activitySearch=this.value; renderActivityListOnly();" placeholder="Buscar comercio o concepto..." class="w-full bg-transparent text-[13px] font-medium outline-none" />
+          </div>
+          <div class="flex gap-1.5 rounded-full bg-black/[0.06] p-1">
+            ${[['all', 'Todos'], ['expense', 'Gastos'], ['income', 'Ingresos']].map(([k, lbl]) => `
+              <button type="button" onclick="state.activityType='${k}'; render();" class="flex-1 cursor-pointer rounded-full py-1.5 text-[11.5px] font-semibold ${state.activityType === k ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">${lbl}</button>
+            `).join('')}
+          </div>
+          <div class="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+            <button type="button" onclick="state.activityCat='all'; render();" class="shrink-0 cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold ${state.activityCat === 'all' ? 'bg-[#17171a] text-white' : 'bg-white/70 text-[#5b5962]'}">Todas</button>
+            ${[...BUDGET_KEYS, 'salario', 'estudio', 'prestamo'].map((k) => {
+              const c = CATEGORIES[k];
+              const act = state.activityCat === k;
+              return `<button type="button" onclick="state.activityCat='${k}'; render();" class="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold ${act ? 'text-white' : 'bg-white/70 text-[#17171a]'}" style="${act ? `background:${c.color}` : ''}">${c.short}</button>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <!-- Grouped Chronological List -->
+        <div id="activity-list" class="flex flex-col gap-3">
+          ${dateKeys.length === 0 ? `
+            <div class="glass-card p-8 text-center">
+              <p class="text-[14px] font-semibold">No se encontraron movimientos</p>
+              <p class="mt-1 text-[12px] text-[#5b5962]">Prueba cambiando los filtros o la búsqueda.</p>
+            </div>
+          ` : dateKeys.map((dateISO) => `
+            <section class="glass-card view-enter p-3.5">
+              <p class="mb-2 px-1 text-[12px] font-bold text-[#5b5962]">${formatDateLabelEs(dateISO)}</p>
+              <div class="flex flex-col divide-y divide-black/[0.05]">
+                ${groups[dateISO].map((t) => {
+                  const c = CATEGORIES[t.cat] || CATEGORIES.compras;
+                  return `
+                    <div class="flex items-center justify-between gap-2 py-2">
+                      <button type="button" onclick="openTxSheet(${t.id})" class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left">
+                        <div class="flex size-[36px] shrink-0 items-center justify-center rounded-[11px]" style="background:${c.bg};color:${c.color}">${getIconSVG(c.icon, 16)}</div>
+                        <div class="min-w-0">
+                          <p class="truncate text-[13.5px] font-semibold">${t.name}</p>
+                          <p class="text-[11px] text-[#5b5962]">${c.label} · ${t.time}</p>
+                        </div>
+                      </button>
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        <span class="text-[13.5px] font-bold ${t.amount > 0 ? 'text-[#126646]' : ''}">${t.amount > 0 ? '+' : ''}${formatMoney(t.amount, true)}</span>
+                        <button type="button" aria-label="Eliminar" onclick="deleteTransaction(${t.id})" class="cursor-pointer rounded-full p-1 text-[#5b5962] hover:bg-rose-100 hover:text-rose-600">${getIconSVG('trash', 14)}</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </section>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderActivityListOnly() {
+      const wrap = document.getElementById('screen-content');
+      if (state.screen === 'activity' && wrap) {
+        const activeInput = document.activeElement;
+        const pos = activeInput ? activeInput.selectionStart : 0;
+        render();
+        const newInput = wrap.querySelector('input[type="text"]');
+        if (newInput) {
+          newInput.focus();
+          try { newInput.setSelectionRange(pos, pos); } catch (e) {}
+        }
+      }
+    }
+
+    function deleteTransaction(id) {
+      const idx = state.transactions.findIndex((t) => t.id === id);
+      if (idx === -1) return;
+      const t = state.transactions[idx];
+      state.accounts.everyday = Math.max(0, state.accounts.everyday - t.amount);
+      state.transactions.splice(idx, 1);
+      saveState();
+      showToast('Movimiento eliminado');
+      render();
+    }
+
+    // =========================================================================
+    // 11. SCREEN: CALENDAR (NEW TAB - Total activity amount per day)
+    // =========================================================================
+    function renderCalendar() {
+      const y = state.calYear, m = state.calMonth;
+      const firstDay = new Date(y, m, 1);
+      const daysInMonth = new Date(y, m + 1, 0).getDate();
+      // Monday-first offset
+      const startOffset = (firstDay.getDay() + 6) % 7;
+
+      const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+      const dayTotals = {};
+      let monthIn = 0, monthOut = 0;
+
+      state.transactions.forEach((t) => {
+        if (t.dateISO.startsWith(monthPrefix)) {
+          if (!dayTotals[t.dateISO]) dayTotals[t.dateISO] = { in: 0, out: 0, net: 0, items: [] };
+          if (t.amount > 0) { dayTotals[t.dateISO].in += t.amount; monthIn += t.amount; }
+          else { dayTotals[t.dateISO].out += Math.abs(t.amount); monthOut += Math.abs(t.amount); }
+          dayTotals[t.dateISO].net += t.amount;
+          dayTotals[t.dateISO].items.push(t);
+        }
+      });
+
+      const cells = [];
+      for (let i = 0; i < startOffset; i++) cells.push('<div class="h-[52px]"></div>');
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const info = dayTotals[iso];
+        const isToday = iso === '2026-12-24';
+        const isSel = iso === state.calSelectedDate;
+        const hasBoth = info && info.in > 0 && info.out > 0;
+        const amountColor = info ? (info.net > 0 ? 'text-[#126646]' : 'text-rose-600') : '';
+
+        cells.push(`
+          <button type="button" onclick="state.calSelectedDate='${iso}'; render();"
+            class="flex h-[54px] cursor-pointer flex-col items-center justify-between rounded-[14px] p-1 text-center transition-all ${
+              isSel ? 'bg-[#17171a] text-white shadow-md' : isToday ? 'bg-white/90 ring-2 ring-[#17171a]/40' : info ? 'bg-white/65 hover:bg-white/90' : 'bg-white/25'
+            }">
+            <span class="text-[11px] font-bold leading-none ${isSel ? 'text-white' : 'text-[#17171a]'}">${d}</span>
+            ${info ? `
+              <span class="max-w-full truncate text-[8.5px] font-extrabold leading-none ${isSel ? 'text-white/95' : amountColor}">${formatCompactMoney(info.net)}</span>
+              <span class="flex gap-0.5">
+                ${info.in > 0 ? `<i class="size-[4px] rounded-full bg-emerald-500"></i>` : ''}
+                ${info.out > 0 ? `<i class="size-[4px] rounded-full ${hasBoth ? 'bg-rose-400' : 'bg-rose-500'}"></i>` : ''}
+              </span>
+            ` : '<span class="h-[10px]"></span>'}
+          </button>
+        `);
+      }
+
+      const selInfo = dayTotals[state.calSelectedDate] || { in: 0, out: 0, net: 0, items: [] };
+
+      return `
+        <!-- Month nav + summary pills -->
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <div class="flex items-center justify-between">
+            <button type="button" onclick="changeCalMonth(-1)" class="glass-btn flex size-8 cursor-pointer items-center justify-center rounded-full font-bold">‹</button>
+            <h2 class="text-[16px] font-bold">${MONTHS_ES[m]} ${y}</h2>
+            <button type="button" onclick="changeCalMonth(1)" class="glass-btn flex size-8 cursor-pointer items-center justify-center rounded-full font-bold">›</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-[14px] bg-emerald-50/80 px-2 py-2 text-center">
+              <p class="text-[9.5px] font-semibold text-emerald-700">Ingresos</p>
+              <p class="text-[12px] font-bold text-[#126646]">+${formatMoney(monthIn)}</p>
+            </div>
+            <div class="rounded-[14px] bg-rose-50/80 px-2 py-2 text-center">
+              <p class="text-[9.5px] font-semibold text-rose-700">Gastos</p>
+              <p class="text-[12px] font-bold text-rose-600">−${formatMoney(monthOut)}</p>
+            </div>
+            <div class="rounded-[14px] bg-white/75 px-2 py-2 text-center">
+              <p class="text-[9.5px] font-semibold text-[#5b5962]">Neto</p>
+              <p class="text-[12px] font-bold">${formatMoney(monthIn - monthOut)}</p>
+            </div>
+          </div>
+
+          <!-- 7-Column Calendar Grid -->
+          <div class="grid grid-cols-7 gap-1 pt-1 text-center text-[10px] font-bold text-[#5b5962]">
+            <span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1">${cells.join('')}</div>
+        </section>
+
+        <!-- Selected Day Detail -->
+        <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-[15px] font-bold">${formatDateLabelEs(state.calSelectedDate)}</h3>
+              <p class="text-[11px] text-[#5b5962]">In: +${formatMoney(selInfo.in)} · Out: −${formatMoney(selInfo.out)}</p>
+            </div>
+            <button type="button" onclick="openSendSheet('${state.calSelectedDate}')" class="flex cursor-pointer items-center gap-1 rounded-full bg-[#17171a] px-3 py-1.5 text-[11px] font-semibold text-white">
+              ${getIconSVG('plus', 12)}<span>Registrar</span>
+            </button>
+          </div>
+          ${selInfo.items.length === 0 ? `
+            <p class="py-3 text-center text-[12.5px] text-[#5b5962]">Sin movimientos registrados en este día.</p>
+          ` : `
+            <div class="flex flex-col divide-y divide-black/[0.06]">
+              ${selInfo.items.map((t) => {
+                const c = CATEGORIES[t.cat] || CATEGORIES.compras;
+                return `
+                  <button type="button" onclick="openTxSheet(${t.id})" class="flex w-full cursor-pointer items-center justify-between py-2 text-left">
+                    <div class="flex items-center gap-2.5">
+                      <span class="flex size-8 items-center justify-center rounded-[10px]" style="background:${c.bg};color:${c.color}">${getIconSVG(c.icon, 14)}</span>
+                      <div><p class="text-[13px] font-semibold">${t.name}</p><p class="text-[10.5px] text-[#5b5962]">${c.label} · ${t.time}</p></div>
+                    </div>
+                    <span class="text-[13px] font-bold ${t.amount > 0 ? 'text-[#126646]' : ''}">${t.amount > 0 ? '+' : ''}${formatMoney(t.amount, true)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+      `;
+    }
+
+    function changeCalMonth(delta) {
+      let m = state.calMonth + delta;
+      let y = state.calYear;
+      if (m < 0) { m = 11; y--; }
+      if (m > 11) { m = 0; y++; }
+      state.calMonth = m;
+      state.calYear = y;
+      state.calSelectedDate = `${y}-${String(m + 1).padStart(2, '0')}-01`;
+      render();
+    }
+
+    // =========================================================================
+    // 12. SCREEN: LOOK AHEAD (Proyección)
+    // =========================================================================
+    function renderAhead() {
+      const ahead = buildLookAheadData();
+      const idx = Math.min(state.aheadCursorIdx, ahead.points.length - 1);
+      const curPt = ahead.points[idx];
+      const W = 326, H = 142, padTop = 20, padBot = 10;
+      const minV = Math.min(0, ...ahead.points.map((p) => p.balance)) - 100;
+      const maxV = Math.max(4500, ...ahead.points.map((p) => p.balance)) * 1.05;
+      const usableH = H - padTop - padBot;
+
+      const pts = ahead.points.map((p, i) => ({
+        x: (i / (ahead.points.length - 1)) * W,
+        y: padTop + usableH - ((p.balance - minV) / (maxV - minV || 1)) * usableH,
+        ...p,
+      }));
+      const solidPath = pts.slice(0, idx + 1).map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const dashPath = pts.slice(idx).map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = `${pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} L ${W} ${H} L 0 ${H} Z`;
+      const selP = pts[idx];
+      const upcoming = ahead.events.filter((e) => e.idx >= idx).slice(0, 6);
+
+      return `
+        <div class="flex justify-end">
+          <div class="flex rounded-full border border-white/80 bg-white/55 p-1">
+            ${[30, 60, 90].map((d) => `<button type="button" onclick="state.aheadHorizon=${d}; state.aheadCursorIdx=Math.min(state.aheadCursorIdx,${d}); render();" class="cursor-pointer rounded-full px-3 py-1 text-[11.5px] font-semibold ${state.aheadHorizon === d ? 'bg-[#17171a] text-white' : 'text-[#5b5962]'}">${d}d</button>`).join('')}
+          </div>
+        </div>
+        <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-[12px] text-[#5b5962]">El ${curPt.label}</p>
+              <p class="text-[35px] font-bold leading-none tracking-[-0.045em]">${formatMoney(curPt.balance)}</p>
+            </div>
+            <div class="text-right">
+              <p class="text-[10.5px] text-[#5b5962]">Día más ajustado</p>
+              <span class="mt-0.5 inline-block rounded-full bg-rose-100/90 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">${ahead.minLabel}, ${formatMoney(ahead.minVal)}</span>
+            </div>
+          </div>
+          <div class="flex justify-center pt-1">
+            <div class="flex items-center gap-3 rounded-full bg-[#17171a] px-3 py-1 text-[12px] font-semibold text-white">
+              <button type="button" onclick="state.aheadCursorIdx=Math.max(0, state.aheadCursorIdx-3); render();" class="cursor-pointer px-1">‹</button>
+              <span>${curPt.label}</span>
+              <button type="button" onclick="state.aheadCursorIdx=Math.min(${ahead.points.length - 1}, state.aheadCursorIdx+3); render();" class="cursor-pointer px-1">›</button>
+            </div>
+          </div>
+          <svg viewBox="0 0 ${W} ${H}" class="h-[142px] w-full overflow-visible touch-none" data-ahead-svg data-len="${pts.length}">
+            <path d="${areaPath}" fill="rgba(23,23,26,0.08)"/>
+            <path d="${solidPath}" fill="none" stroke="#17171a" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="${dashPath}" fill="none" stroke="rgba(23,23,26,0.45)" stroke-width="2" stroke-dasharray="4 4"/>
+            <line x1="${selP.x}" y1="0" x2="${selP.x}" y2="${H}" stroke="#17171a" stroke-width="1.2"/>
+            <circle cx="${selP.x}" cy="${selP.y}" r="5" fill="#17171a" stroke="#fff" stroke-width="2.5"/>
+          </svg>
+        </section>
+
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <h2 class="text-[15.5px] font-bold">¿Qué pasa si...?</h2>
+          <div class="grid grid-cols-2 gap-3">
+            ${[
+              ['flightsMarch', 'Vuelos en marzo', 'plane'],
+              ['tenLessDay', `${formatMoney(10)} menos/día`, 'utensils'],
+              ['stopGym', 'Pausar gimnasio', 'dumbbell'],
+              ['noStudioWork', 'Sin extra', 'briefcase'],
+            ].map(([k, lbl, ic]) => `
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <span class="flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-white/75">${getIconSVG(ic, 13)}</span>
+                  <span class="text-[11px] font-semibold leading-tight">${lbl}</span>
+                </div>
+                <button type="button" onclick="state.whatIf.${k}=!state.whatIf.${k}; saveState(); render();" class="ios-switch ${state.whatIf[k] ? 'on' : ''}"></button>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="glass-card p-3.5"><p class="text-[11px] text-[#5b5962]">Saldo promedio</p><p class="text-[18px] font-bold">${formatMoney(ahead.avg)}</p></div>
+          <div class="glass-card p-3.5"><p class="text-[11px] text-[#5b5962]">Flujo neto est.</p><p class="text-[18px] font-bold ${ahead.netFlow >= 0 ? 'text-[#126646]' : 'text-rose-600'}">${ahead.netFlow >= 0 ? '+' : ''}${formatMoney(ahead.netFlow)}</p></div>
+          <div class="glass-card p-3.5"><p class="text-[11px] text-[#5b5962]">Tasa de ahorro</p><p class="text-[18px] font-bold text-[#126646]">${ahead.savingsRate}%</p></div>
+          <div class="glass-card p-3.5"><p class="text-[11px] text-[#5b5962]">Días de colchón</p><p class="text-[18px] font-bold">${ahead.cushionDays} días</p></div>
+        </div>
+
+        <section class="glass-card view-enter flex flex-col gap-1.5 p-4">
+          <h3 class="text-[15px] font-bold">Próximos eventos</h3>
+          <div class="flex flex-col divide-y divide-black/[0.06]">
+            ${upcoming.map((ev) => `
+              <div class="flex items-center justify-between py-2">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex size-8 items-center justify-center rounded-[10px] bg-white/75">${getIconSVG(ev.icon, 14)}</span>
+                  <div><p class="text-[13px] font-semibold">${ev.name}</p><p class="text-[10.5px] text-[#5b5962]">${ev.dateLabel} · Saldo: ${formatMoney(ev.after)}</p></div>
+                </div>
+                <span class="text-[13px] font-bold ${ev.amount > 0 ? 'text-[#126646]' : ''}">${ev.amount > 0 ? '+' : ''}${formatMoney(ev.amount)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // 13. SCREEN: CARDS (Débito | Crédito)
+    // =========================================================================
+    function renderCards() {
+      const isCredit = state.cardTab === 'credit';
+      const cc = state.creditCards[state.activeCreditCardIdx] || state.creditCards[0];
+      const utilPct = cc ? Math.min(100, Math.round((cc.balance / cc.limit) * 100)) : 0;
+      const utilColor = utilPct < 35 ? '#16a34a' : utilPct < 70 ? '#d97706' : '#dc2626';
+
+      return `
+        <div class="flex items-center gap-2">
+          <div class="flex flex-1 rounded-full border border-white/80 bg-white/55 p-1">
+            <button type="button" onclick="state.cardTab='debit'; render();" class="flex-1 cursor-pointer rounded-full py-2 text-[12.5px] font-semibold ${!isCredit ? 'bg-[#17171a] text-white' : 'text-[#5b5962]'}">Débito</button>
+            <button type="button" onclick="state.cardTab='credit'; render();" class="flex-1 cursor-pointer rounded-full py-2 text-[12.5px] font-semibold ${isCredit ? 'bg-[#17171a] text-white' : 'text-[#5b5962]'}">Crédito (${state.creditCards.length})</button>
+          </div>
+          <button type="button" onclick="openAddCreditCardSheet()" class="glass-btn flex h-[38px] cursor-pointer items-center gap-1 rounded-full px-3 text-[12px] font-semibold">${getIconSVG('plus', 14)}<span>Crédito</span></button>
+        </div>
+
+        ${!isCredit ? `
+          <section class="view-enter relative overflow-hidden rounded-[26px] border border-white/60 p-5 text-white shadow-xl ${state.cardFrozen ? 'opacity-65 grayscale' : ''}" style="background:linear-gradient(135deg,#1b1b21 0%,#312d3d 55%,#17171a 100%);">
+            <div class="flex justify-between"><span class="text-[13px] text-white/75">Mo Débito Diario</span><span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">${state.cardFrozen ? 'Congelada' : 'Activa'}</span></div>
+            <div class="mt-8 text-[19px] font-semibold tracking-[0.14em]">${state.cardRevealed ? '4921 8402 1938 4821' : '•••• •••• •••• 4821'}</div>
+            <div class="mt-6 flex items-end justify-between text-[12px] text-white/80">
+              <div><p class="text-[10px] uppercase text-white/50">Titular</p><p class="font-semibold text-white">Alex Rivera</p></div>
+              <div class="flex gap-5"><div><p class="text-[10px] uppercase text-white/50">Vence</p><p class="font-semibold text-white">09/29</p></div><div><p class="text-[10px] uppercase text-white/50">CVV</p><p class="font-semibold text-white">${state.cardRevealed ? '731' : '•••'}</p></div></div>
+            </div>
+          </section>
+          <div class="grid grid-cols-2 gap-3">
+            <button type="button" onclick="state.cardRevealed=!state.cardRevealed; render();" class="glass-card cursor-pointer p-3.5 text-[13px] font-semibold">${state.cardRevealed ? 'Ocultar datos' : 'Mostrar datos'}</button>
+            <button type="button" onclick="state.cardFrozen=!state.cardFrozen; saveState(); showToast(state.cardFrozen?'Tarjeta congelada':'Tarjeta activa'); render();" class="glass-card cursor-pointer p-3.5 text-[13px] font-semibold">${state.cardFrozen ? 'Descongelar' : 'Congelar'}</button>
+          </div>
+        ` : `
+          <section class="view-enter relative overflow-hidden rounded-[26px] border border-white/40 bg-gradient-to-br ${cc.theme} p-5 text-white shadow-xl ${cc.frozen ? 'opacity-65 grayscale' : ''}">
+            <div class="flex justify-between"><div><p class="text-[11px] uppercase text-white/70">${cc.bank}</p><p class="text-[15px] font-bold">${cc.alias}</p></div><span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">${cc.frozen ? 'Congelada' : cc.network}</span></div>
+            <div class="mt-7 text-[19px] font-semibold tracking-[0.14em]">${cc.revealed ? cc.fullNumber : `•••• •••• •••• ${cc.last4}`}</div>
+            <div class="mt-6 flex items-end justify-between text-[12px]">
+              <div><p class="text-[10px] uppercase text-white/55">Saldo usado</p><p class="text-[16px] font-bold">${formatMoney(cc.balance, true)}</p></div>
+              <div class="flex gap-5"><div><p class="text-[10px] uppercase text-white/55">Corte</p><p class="font-semibold">Día ${cc.cutoffDay}</p></div><div><p class="text-[10px] uppercase text-white/55">Pago</p><p class="font-semibold">Día ${cc.dueDay}</p></div></div>
+            </div>
+          </section>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="ccToggleReveal()" class="glass-card cursor-pointer p-3 text-[12px] font-semibold">${cc.revealed ? 'Ocultar' : 'Mostrar'}</button>
+            <button type="button" onclick="ccToggleFreeze()" class="glass-card cursor-pointer p-3 text-[12px] font-semibold">${cc.frozen ? 'Activar' : 'Congelar'}</button>
+            <button type="button" onclick="openPayCreditSheet()" class="cursor-pointer rounded-[22px] bg-[#17171a] p-3 text-[12px] font-semibold text-white">Pagar</button>
+          </div>
+          <section class="glass-card flex flex-col gap-2 p-4">
+            <div class="flex justify-between text-[13px]"><span class="font-semibold">Utilización</span><span class="font-bold" style="color:${utilColor}">${utilPct}%</span></div>
+            <div class="h-2.5 w-full overflow-hidden rounded-full bg-black/10"><div class="h-full rounded-full" style="width:${utilPct}%;background:${utilColor}"></div></div>
+            <p class="text-[12px] text-[#5b5962]">Disponible: <strong>${formatMoney(cc.limit - cc.balance)}</strong> de ${formatMoney(cc.limit)}</p>
+          </section>
+        `}
+      `;
+    }
+
+    function ccToggleReveal() { const c = state.creditCards[state.activeCreditCardIdx]; c.revealed = !c.revealed; render(); }
+    function ccToggleFreeze() { const c = state.creditCards[state.activeCreditCardIdx]; c.frozen = !c.frozen; saveState(); showToast(c.frozen ? 'Tarjeta congelada' : 'Tarjeta activa'); render(); }
+
+    // =========================================================================
+    // 14. SCREEN: GOALS (Metas)
+    // =========================================================================
+    function renderGoals() {
+      const saved = state.goals.reduce((a, g) => a + g.current, 0);
+      const target = state.goals.reduce((a, g) => a + g.target, 0);
+      const pct = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
+
+      return `
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <div class="flex items-center justify-between gap-2">
+            <div><p class="text-[11.5px] text-[#5b5962]">Progreso global</p><p class="text-[20px] font-bold">${formatMoney(saved)} <span class="text-[12.5px] font-medium text-[#5b5962]">de ${formatMoney(target)}</span></p></div>
+            <button type="button" onclick="openAddGoalSheet()" class="flex cursor-pointer items-center gap-1 rounded-full bg-[#17171a] px-3 py-2 text-[11.5px] font-semibold text-white">${getIconSVG('plus', 13)}<span>Añadir meta</span></button>
+          </div>
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-black/10"><div class="h-full rounded-full bg-[#17171a]" style="width:${pct}%"></div></div>
+        </section>
+
+        ${state.goals.map((g) => {
+          const gp = Math.min(100, Math.round((g.current / g.target) * 100));
+          return `
+            <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <span class="flex size-10 items-center justify-center rounded-[13px]" style="background:${g.color}1f;color:${g.color}">${getIconSVG(g.icon, 18)}</span>
+                  <div><h3 class="text-[14.5px] font-bold">${g.name}</h3><p class="text-[11px] text-[#5b5962]">${g.note}</p></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[13px] font-bold" style="color:${g.color}">${gp}%</span>
+                  ${g.custom ? `<button type="button" onclick="deleteGoal('${g.id}')" class="cursor-pointer p-1 text-[#5b5962] hover:text-rose-600">${getIconSVG('trash', 14)}</button>` : ''}
+                </div>
+              </div>
+              <div class="h-2 w-full overflow-hidden rounded-full bg-black/10"><div class="h-full rounded-full" style="width:${gp}%;background:${g.color}"></div></div>
+              <div class="flex justify-between text-[12px] font-semibold"><span>${formatMoney(g.current)}</span><span class="text-[#5b5962]">de ${formatMoney(g.target)}</span></div>
+              <div class="flex gap-2">
+                <button type="button" onclick="contributeGoal('${g.id}',50)" class="glass-compact flex-1 cursor-pointer rounded-full py-1.5 text-[11.5px] font-semibold">+${currencySymbol()}50</button>
+                <button type="button" onclick="contributeGoal('${g.id}',100)" class="glass-compact flex-1 cursor-pointer rounded-full py-1.5 text-[11.5px] font-semibold">+${currencySymbol()}100</button>
+                <button type="button" onclick="openContributeGoalSheet('${g.id}')" class="flex-1 cursor-pointer rounded-full bg-[#17171a] py-1.5 text-[11.5px] font-semibold text-white">+ Aportar</button>
+              </div>
+            </section>
+          `;
+        }).join('')}
+      `;
+    }
+
+    function contributeGoal(id, displayAmt) {
+      const g = state.goals.find((x) => x.id === id);
+      if (!g) return;
+      const baseUsd = toBaseUSD(displayAmt);
+      g.current += baseUsd;
+      state.accounts.everyday = Math.max(0, state.accounts.everyday - baseUsd);
+      state.accounts.savings += baseUsd;
+      state.sankeyAllocations.ahorro += baseUsd;
+      saveState();
+      showToast(`+${currencySymbol()}${displayAmt} a ${g.name}`);
+      render();
+    }
+
+    function deleteGoal(id) {
+      state.goals = state.goals.filter((g) => g.id !== id);
+      saveState();
+      showToast('Meta eliminada');
+      render();
+    }
+
+    // =========================================================================
+    // 15. SCREEN: LOANS (NEW TAB - Préstamos)
+    // =========================================================================
+    function renderLoans() {
+      const lentPending = state.loans.filter((l) => l.type === 'lent' && !l.settled).reduce((a, l) => a + Math.max(0, l.amount - l.paid), 0);
+      const borrowedPending = state.loans.filter((l) => l.type === 'borrowed' && !l.settled).reduce((a, l) => a + Math.max(0, l.amount - l.paid), 0);
+      const netLoans = lentPending - borrowedPending;
+
+      const list = state.loans.filter((l) => {
+        if (state.loanFilter === 'lent') return l.type === 'lent' && !l.settled;
+        if (state.loanFilter === 'borrowed') return l.type === 'borrowed' && !l.settled;
+        if (state.loanFilter === 'paid') return l.settled;
+        return true;
+      });
+
+      return `
+        <!-- Summary Hero Cards -->
+        <div class="view-enter grid grid-cols-2 gap-3">
+          <div class="glass-card p-3.5">
+            <p class="text-[11.5px] font-medium text-[#5b5962]">Me deben</p>
+            <p class="mt-1 text-[22px] font-bold text-[#126646]">${formatMoney(lentPending)}</p>
+          </div>
+          <div class="glass-card p-3.5">
+            <p class="text-[11.5px] font-medium text-[#5b5962]">Yo debo</p>
+            <p class="mt-1 text-[22px] font-bold text-rose-600">${formatMoney(borrowedPending)}</p>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 view-enter">
+          <span class="rounded-full px-3 py-1 text-[11.5px] font-semibold ${netLoans >= 0 ? 'bg-emerald-100 text-[#126646]' : 'bg-rose-100 text-rose-700'}">Posición neta: ${netLoans >= 0 ? '+' : ''}${formatMoney(netLoans)}</span>
+          <button type="button" onclick="openAddLoanSheet()" class="flex cursor-pointer items-center gap-1 rounded-full bg-[#17171a] px-3.5 py-2 text-[12px] font-semibold text-white">
+            ${getIconSVG('plus', 13)}<span>Nuevo préstamo</span>
+          </button>
+        </div>
+
+        <!-- Segmented Filter -->
+        <div class="flex rounded-full bg-black/[0.06] p-1 view-enter">
+          ${[['all', 'Todos'], ['lent', 'Me deben'], ['borrowed', 'Yo debo'], ['paid', 'Pagados']].map(([k, lbl]) => `
+            <button type="button" onclick="state.loanFilter='${k}'; render();" class="flex-1 cursor-pointer rounded-full py-1.5 text-[11px] font-semibold ${state.loanFilter === k ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">${lbl}</button>
+          `).join('')}
+        </div>
+
+        <!-- Loan Cards -->
+        <div class="flex flex-col gap-3">
+          ${list.length === 0 ? `<div class="glass-card p-6 text-center text-[13px] text-[#5b5962]">No hay préstamos en esta vista.</div>` : list.map((l) => {
+            const remaining = Math.max(0, l.amount - l.paid);
+            const pct = l.amount > 0 ? Math.min(100, Math.round((l.paid / l.amount) * 100)) : 0;
+            const isLent = l.type === 'lent';
+            const badgeBg = l.settled ? 'bg-zinc-200 text-zinc-700' : isLent ? 'bg-emerald-100 text-[#126646]' : 'bg-rose-100 text-rose-700';
+            const barColor = l.settled ? '#71717a' : isLent ? '#059669' : '#e11d48';
+
+            return `
+              <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex size-10 items-center justify-center rounded-full bg-[#17171a] text-[12px] font-bold text-white">${initialsOf(l.person)}</span>
+                    <div>
+                      <h3 class="text-[14.5px] font-bold">${l.person}</h3>
+                      <p class="text-[11px] text-[#5b5962]">Vence: ${formatDateLabelEs(l.dueDate)} · ${l.note || 'Sin nota'}</p>
+                    </div>
+                  </div>
+                  <span class="rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${badgeBg}">${l.settled ? 'Pagado' : isLent ? 'Me deben' : 'Yo debo'}</span>
+                </div>
+                <div class="flex items-end justify-between text-[12.5px]">
+                  <span class="text-[#5b5962]">Restante: <strong class="text-[#17171a]">${formatMoney(remaining)}</strong></span>
+                  <span class="text-[11.5px] font-semibold text-[#5b5962]">${formatMoney(l.paid)} / ${formatMoney(l.amount)} (${pct}%)</span>
+                </div>
+                <div class="h-2 w-full overflow-hidden rounded-full bg-black/10"><div class="h-full rounded-full" style="width:${pct}%;background:${barColor}"></div></div>
+                <div class="flex gap-2 pt-0.5">
+                  ${!l.settled ? `
+                    <button type="button" onclick="openLoanPaySheet('${l.id}')" class="flex-1 cursor-pointer rounded-full bg-[#17171a] py-2 text-[11.5px] font-semibold text-white">+ Abonar</button>
+                    <button type="button" onclick="markLoanPaid('${l.id}')" class="glass-compact flex-1 cursor-pointer rounded-full py-2 text-[11.5px] font-semibold">Marcar pagado</button>
+                  ` : ''}
+                  <button type="button" aria-label="Eliminar préstamo" onclick="deleteLoan('${l.id}')" class="glass-compact flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#5b5962] hover:text-rose-600">${getIconSVG('trash', 14)}</button>
+                </div>
+              </section>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function markLoanPaid(id) {
+      const l = state.loans.find((x) => x.id === id);
+      if (!l) return;
+      l.paid = l.amount;
+      l.settled = true;
+      saveState();
+      showToast(`Préstamo de ${l.person} marcado como pagado`);
+      render();
+    }
+
+    function deleteLoan(id) {
+      state.loans = state.loans.filter((l) => l.id !== id);
+      saveState();
+      showToast('Préstamo eliminado');
+      render();
+    }
+
+    // =========================================================================
+    // 15B. SCREEN: EXPORT (Excel .xlsx & CSV UTF-8 BOM)
+    // =========================================================================
+    function getFilteredExportTransactions() {
+      return state.transactions.filter((t) => {
+        if (state.exportRange === 'month') return t.dateISO.startsWith('2026-12');
+        if (state.exportRange === 'week') return t.dateISO >= '2026-12-18' && t.dateISO <= '2026-12-24';
+        return true;
+      }).sort((a, b) => (b.dateISO + b.time).localeCompare(a.dateISO + a.time));
+    }
+
+    function renderExport() {
+      const rows = getFilteredExportTransactions();
+      const totalIn = rows.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0);
+      const totalOut = rows.filter((t) => t.amount < 0).reduce((a, t) => a + Math.abs(t.amount), 0);
+      const curLabel = state.currency === 'PEN' ? 'PEN (S/)' : 'USD ($)';
+
+      return `
+        <section class="glass-card view-enter flex flex-col gap-3 p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[16px] font-bold">Exportar a Microsoft Excel</h2>
+              <p class="text-[11.5px] text-[#5b5962]">Divisa activa: <strong>${curLabel}</strong> · TC: S/ ${state.exchangeRate.toFixed(2)}</p>
+            </div>
+            <span class="rounded-full bg-[#ccf2e2] px-2.5 py-1 text-[11px] font-bold text-[#126646]">${rows.length} reg.</span>
+          </div>
+
+          <!-- Range Filter -->
+          <div class="flex rounded-full bg-black/[0.06] p-1">
+            ${[['all', 'Todo'], ['month', 'Este mes'], ['week', 'Últ. 7 días']].map(([k, lbl]) => `
+              <button type="button" onclick="state.exportRange='${k}'; render();" class="flex-1 cursor-pointer rounded-full py-1.5 text-[11.5px] font-semibold ${state.exportRange === k ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">${lbl}</button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-[14px] bg-emerald-50/80 px-3 py-2 text-center">
+              <p class="text-[10px] font-semibold text-emerald-700">Ingresos filtrados</p>
+              <p class="text-[14px] font-bold text-[#126646]">+${formatMoney(totalIn, true)}</p>
+            </div>
+            <div class="rounded-[14px] bg-rose-50/80 px-3 py-2 text-center">
+              <p class="text-[10px] font-semibold text-rose-700">Gastos filtrados</p>
+              <p class="text-[14px] font-bold text-rose-600">−${formatMoney(totalOut, true)}</p>
+            </div>
+          </div>
+
+          <!-- Primary XLSX Download -->
+          <button type="button" onclick="exportWorkbookXLSX()" class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#17171a] py-3.5 text-[13.5px] font-bold text-white shadow-lg transition-transform active:scale-[0.98]">
+            <span>Descargar Libro Excel completo (.xlsx)</span>
+          </button>
+          <p class="text-center text-[10.5px] text-[#5b5962]">Incluye 6 hojas: Resumen, Movimientos, Presupuestos, Metas, Préstamos y Tarjetas.</p>
+        </section>
+
+        <!-- Individual CSV Buttons -->
+        <section class="glass-card view-enter flex flex-col gap-2.5 p-4">
+          <h3 class="text-[14.5px] font-bold">Descargas individuales (.CSV con UTF-8)</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="exportCSV('movimientos')" class="glass-compact cursor-pointer rounded-[14px] py-2.5 text-[12px] font-semibold">📄 Movimientos</button>
+            <button type="button" onclick="exportCSV('presupuestos')" class="glass-compact cursor-pointer rounded-[14px] py-2.5 text-[12px] font-semibold">📊 Presupuestos</button>
+            <button type="button" onclick="exportCSV('metas')" class="glass-compact cursor-pointer rounded-[14px] py-2.5 text-[12px] font-semibold">🎯 Metas</button>
+            <button type="button" onclick="exportCSV('prestamos')" class="glass-compact cursor-pointer rounded-[14px] py-2.5 text-[12px] font-semibold">🤝 Préstamos</button>
+          </div>
+        </section>
+
+        <!-- Preview Table -->
+        <section class="glass-card view-enter flex flex-col gap-2 p-4">
+          <h3 class="text-[14.5px] font-bold">Vista previa de movimientos</h3>
+          <div class="no-scrollbar overflow-x-auto">
+            <table class="w-full min-w-[320px] border-collapse text-left text-[11px]">
+              <thead>
+                <tr class="border-b border-black/10 text-[#5b5962]">
+                  <th class="py-1.5 pr-2 font-semibold">Fecha</th>
+                  <th class="py-1.5 pr-2 font-semibold">Concepto</th>
+                  <th class="py-1.5 pr-2 font-semibold">Cat.</th>
+                  <th class="py-1.5 text-right font-semibold">Monto (${currencySymbol()})</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-black/[0.05]">
+                ${rows.slice(0, 8).map((t) => {
+                  const c = CATEGORIES[t.cat] || CATEGORIES.compras;
+                  const val = toDisplayAmount(t.amount);
+                  return `
+                    <tr>
+                      <td class="py-2 pr-2 text-[#5b5962]">${t.dateISO.slice(5)}</td>
+                      <td class="max-w-[120px] truncate py-2 pr-2 font-semibold">${t.name}</td>
+                      <td class="py-2 pr-2">${c.short}</td>
+                      <td class="py-2 text-right font-bold ${t.amount > 0 ? 'text-[#126646]' : ''}">${val > 0 ? '+' : ''}${val.toFixed(2)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          ${rows.length > 8 ? `<p class="text-center text-[10.5px] text-[#5b5962]">Mostrando 8 de ${rows.length} movimientos en la vista previa.</p>` : ''}
+        </section>
+      `;
+    }
+
+    function exportWorkbookXLSX() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Librería Excel no disponible; usa CSV');
+        exportCSV('movimientos');
+        return;
+      }
+      const f = currencyFactor();
+      const cur = state.currency;
+      const budget = getBudgetStats();
+      const rows = getFilteredExportTransactions();
+      const wb = XLSX.utils.book_new();
+
+      const resumenData = [
+        { Concepto: 'Patrimonio Total', Divisa: cur, Monto: Number((totalWorth() * f).toFixed(2)) },
+        { Concepto: 'Saldo Diario', Divisa: cur, Monto: Number((state.accounts.everyday * f).toFixed(2)) },
+        { Concepto: 'Ahorros', Divisa: cur, Monto: Number((state.accounts.savings * f).toFixed(2)) },
+        { Concepto: 'Invertido', Divisa: cur, Monto: Number((state.accounts.invested * f).toFixed(2)) },
+        { Concepto: 'Libre para gastar / día', Divisa: cur, Monto: Number((budget.perDay * f).toFixed(2)) },
+        { Concepto: 'Tipo de Cambio (PEN/USD)', Divisa: 'PEN', Monto: Number(state.exchangeRate.toFixed(2)) },
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenData), 'Resumen');
+
+      const movData = rows.map((t) => ({
+        Fecha: t.dateISO,
+        Hora: t.time,
+        Concepto: t.name,
+        Categoria: CATEGORIES[t.cat]?.label || t.cat,
+        Tipo: t.amount > 0 ? 'Ingreso' : 'Gasto',
+        Cuenta: t.account,
+        [`Monto (${cur})`]: Number((t.amount * f).toFixed(2)),
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(movData), 'Movimientos');
+
+      const presData = budget.items.map((i) => ({
+        Categoria: i.label,
+        [`Limite (${cur})`]: Number((i.limit * f).toFixed(2)),
+        [`Gastado (${cur})`]: Number((i.spent * f).toFixed(2)),
+        [`Disponible (${cur})`]: Number((i.left * f).toFixed(2)),
+        'Uso (%)': Math.round(i.pct),
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presData), 'Presupuestos');
+
+      const metasData = state.goals.map((g) => ({
+        Meta: g.name,
+        [`Actual (${cur})`]: Number((g.current * f).toFixed(2)),
+        [`Objetivo (${cur})`]: Number((g.target * f).toFixed(2)),
+        'Progreso (%)': Math.round((g.current / g.target) * 100),
+        Nota: g.note || '',
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(metasData), 'Metas');
+
+      const presLoans = state.loans.map((l) => ({
+        Tipo: l.type === 'lent' ? 'Me deben' : 'Yo debo',
+        Persona: l.person,
+        [`Monto (${cur})`]: Number((l.amount * f).toFixed(2)),
+        [`Pagado (${cur})`]: Number((l.paid * f).toFixed(2)),
+        [`Pendiente (${cur})`]: Number((Math.max(0, l.amount - l.paid) * f).toFixed(2)),
+        Vencimiento: l.dueDate,
+        Estado: l.settled ? 'Pagado' : 'Pendiente',
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presLoans), 'Prestamos');
+
+      const cardData = state.creditCards.map((c) => ({
+        Tarjeta: c.alias,
+        Banco: c.bank,
+        Red: c.network,
+        Ultimos4: c.last4,
+        [`Limite (${cur})`]: Number((c.limit * f).toFixed(2)),
+        [`Saldo Usado (${cur})`]: Number((c.balance * f).toFixed(2)),
+        [`Disponible (${cur})`]: Number(((c.limit - c.balance) * f).toFixed(2)),
+        Corte: `Dia ${c.cutoffDay}`,
+        Pago: `Dia ${c.dueDay}`,
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cardData), 'Tarjetas');
+
+      XLSX.writeFile(wb, `MoMoney_${cur}_2026-12-25.xlsx`);
+      showToast(`Libro Excel (${cur}) descargado`);
+    }
+
+    function exportCSV(kind) {
+      const f = currencyFactor();
+      const cur = state.currency;
+      let headers = [];
+      let dataRows = [];
+
+      if (kind === 'movimientos') {
+        headers = ['Fecha', 'Hora', 'Concepto', 'Categoria', 'Tipo', 'Cuenta', `Monto (${cur})`];
+        dataRows = getFilteredExportTransactions().map((t) => [t.dateISO, t.time, t.name, CATEGORIES[t.cat]?.label || t.cat, t.amount > 0 ? 'Ingreso' : 'Gasto', t.account, (t.amount * f).toFixed(2)]);
+      } else if (kind === 'presupuestos') {
+        headers = ['Categoria', `Limite (${cur})`, `Gastado (${cur})`, `Disponible (${cur})`, 'Uso (%)'];
+        dataRows = getBudgetStats().items.map((i) => [i.label, (i.limit * f).toFixed(2), (i.spent * f).toFixed(2), (i.left * f).toFixed(2), Math.round(i.pct)]);
+      } else if (kind === 'metas') {
+        headers = ['Meta', `Actual (${cur})`, `Objetivo (${cur})`, 'Progreso (%)', 'Nota'];
+        dataRows = state.goals.map((g) => [g.name, (g.current * f).toFixed(2), (g.target * f).toFixed(2), Math.round((g.current / g.target) * 100), g.note || '']);
+      } else if (kind === 'prestamos') {
+        headers = ['Tipo', 'Persona', `Monto (${cur})`, `Pagado (${cur})`, `Pendiente (${cur})`, 'Vencimiento', 'Estado'];
+        dataRows = state.loans.map((l) => [l.type === 'lent' ? 'Me deben' : 'Yo debo', l.person, (l.amount * f).toFixed(2), (l.paid * f).toFixed(2), Math.max(0, l.amount - l.paid).toFixed(2), l.dueDate, l.settled ? 'Pagado' : 'Pendiente']);
+      }
+
+      const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = '\uFEFF' + [headers.map(escape).join(','), ...dataRows.map((r) => r.map(escape).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MoMoney_${kind}_${cur}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`CSV de ${kind} descargado`);
+    }
+
+    // =========================================================================
+    // 15C. SCREEN: WIDGET (Registro rápido estilo iOS/Android)
+    // =========================================================================
+    function buildWidgetMarkup(isSheet = false) {
+      const budget = getBudgetStats();
+      const meterPct = Math.min(100, Math.round((budget.totalSpent / Math.max(1, budget.totalLimit)) * 100));
+      const isExp = state.widgetMode === 'expense';
+      const quickAmts = [5, 10, 15, 25, 50];
+      const cats = isExp ? BUDGET_KEYS : ['salario', 'estudio'];
+      if (!cats.includes(state.widgetCategory)) state.widgetCategory = cats[0];
+      const methods = ['Yape', 'Efectivo', 'Débito', 'Crédito'];
+      const isCompact = !isSheet && state.widgetSize === 'compact';
+
+      if (isCompact) {
+        return `
+          <div class="glass-card mx-auto flex w-[210px] flex-col gap-3 p-4 shadow-xl">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#5b5962]">⚡ Mo Money</span>
+              <span class="size-2 rounded-full bg-emerald-500"></span>
+            </div>
+            <div>
+              <p class="text-[10.5px] font-medium text-[#5b5962]">Libre hoy</p>
+              <p class="text-[24px] font-bold leading-none tracking-[-0.04em]">${formatMoney(budget.perDay)}</p>
+            </div>
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+              <div class="h-full rounded-full bg-[#17171a]" style="width:${meterPct}%"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${[10, 25].map((amt) => `
+                <button type="button" onclick="state.widgetAmount=${amt}; state.widgetMode='expense'; submitWidgetEntry();" class="cursor-pointer rounded-full bg-[#17171a] py-2 text-[11px] font-bold text-white active:scale-95">−${currencySymbol()}${amt}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="glass-card flex flex-col gap-3 p-4 shadow-xl">
+          <!-- Widget Top Status -->
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[10.5px] font-semibold uppercase tracking-wide text-[#5b5962]">⚡ Widget Registro Rápido</p>
+              <p class="text-[13px] font-bold">Libre hoy: <span class="text-[#126646]">${formatMoney(budget.perDay)}/día</span></p>
+            </div>
+            <div class="flex rounded-full bg-black/[0.06] p-0.5">
+              <button type="button" onclick="state.widgetMode='expense'; ${isSheet ? 'openQuickWidgetSheet()' : 'render()'};" class="cursor-pointer rounded-full px-2.5 py-1 text-[10.5px] font-bold ${isExp ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Gasto</button>
+              <button type="button" onclick="state.widgetMode='income'; ${isSheet ? 'openQuickWidgetSheet()' : 'render()'};" class="cursor-pointer rounded-full px-2.5 py-1 text-[10.5px] font-bold ${!isExp ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Ingreso</button>
+            </div>
+          </div>
+
+          <div class="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
+            <div class="h-full rounded-full bg-[#17171a] transition-all" style="width:${meterPct}%"></div>
+          </div>
+
+          <!-- Quick Amount Chips + Custom Input -->
+          <div class="flex flex-wrap gap-1.5">
+            ${quickAmts.map((amt) => {
+              const active = Number(state.widgetAmount) === amt;
+              return `<button type="button" onclick="state.widgetAmount=${amt}; ${isSheet ? 'openQuickWidgetSheet()' : 'render()'};" class="cursor-pointer rounded-full px-3 py-1.5 text-[11.5px] font-bold transition-all ${active ? 'bg-[#17171a] text-white' : 'bg-white/80 text-[#17171a]'}">${currencySymbol()}${amt}</button>`;
+            }).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="flex items-center rounded-[14px] border border-black/10 bg-white/85 px-3 py-2">
+              <span class="mr-1.5 text-[16px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+              <input type="number" step="0.01" min="0.5" value="${state.widgetAmount}" oninput="state.widgetAmount=parseFloat(this.value)||0" placeholder="0.00" class="w-full bg-transparent text-[17px] font-bold outline-none" />
+            </div>
+            <input type="text" value="${state.widgetConcept}" oninput="state.widgetConcept=this.value" placeholder="Nota (ej. Café)" class="rounded-[14px] border border-black/10 bg-white/85 px-3 py-2 text-[12.5px] font-medium outline-none" />
+          </div>
+
+          <!-- Category Icons -->
+          <div class="grid grid-cols-3 gap-1.5">
+            ${cats.map((cid) => {
+              const c = CATEGORIES[cid];
+              const act = state.widgetCategory === cid;
+              return `<button type="button" onclick="state.widgetCategory='${cid}'; ${isSheet ? 'openQuickWidgetSheet()' : 'render()'};" class="flex cursor-pointer items-center justify-center gap-1 rounded-[12px] border px-2 py-2 text-[11px] font-semibold transition-all ${act ? 'border-transparent text-white shadow-sm' : 'border-black/5 bg-white/75 text-[#17171a]'}" style="${act ? `background:${c.color}` : ''}">${getIconSVG(c.icon, 13)}<span>${c.short}</span></button>`;
+            }).join('')}
+          </div>
+
+          <!-- Payment Method -->
+          <div class="flex gap-1.5">
+            ${methods.map((m) => `
+              <button type="button" onclick="state.widgetMethod='${m}'; ${isSheet ? 'openQuickWidgetSheet()' : 'render()'};" class="flex-1 cursor-pointer rounded-full py-1.5 text-[10.5px] font-bold ${state.widgetMethod === m ? 'bg-[#17171a] text-white' : 'bg-white/75 text-[#5b5962]'}">${m}</button>
+            `).join('')}
+          </div>
+
+          <button type="button" onclick="submitWidgetEntry(${isSheet})" class="w-full cursor-pointer rounded-full bg-[#17171a] py-3 text-[13.5px] font-bold text-white shadow-md active:scale-[0.98]">
+            Registrar ahora (${isExp ? '−' : '+'}${currencySymbol()}${Number(state.widgetAmount || 0).toFixed(2)})
+          </button>
+        </div>
+      `;
+    }
+
+    function renderWidget() {
+      return `
+        <div class="flex items-center justify-between px-1 view-enter">
+          <p class="text-[12.5px] font-medium text-[#5b5962]">Vista previa del widget</p>
+          <div class="flex rounded-full bg-black/[0.06] p-1">
+            <button type="button" onclick="state.widgetSize='compact'; render();" class="cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold ${state.widgetSize === 'compact' ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Compacto 2×2</button>
+            <button type="button" onclick="state.widgetSize='expanded'; render();" class="cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold ${state.widgetSize === 'expanded' ? 'bg-white shadow-sm text-[#17171a]' : 'text-[#5b5962]'}">Expandido 4×2</button>
+          </div>
+        </div>
+
+        <div class="view-enter">${buildWidgetMarkup(false)}</div>
+
+        <section class="glass-card view-enter flex flex-col gap-2 p-4">
+          <h3 class="text-[14.5px] font-bold">Añadir a tu pantalla de inicio</h3>
+          <p class="text-[12px] leading-relaxed text-[#5b5962]">
+            • <strong>iPhone (Safari):</strong> Toca el botón <em>Compartir</em> → <em>Agregar a pantalla de inicio</em>.<br/>
+            • <strong>Android (Chrome):</strong> Toca el menú <em>⋮</em> → <em>Agregar a pantalla principal</em>.<br/>
+            • También puedes usar el botón flotante <strong>⚡ Widget</strong> desde cualquier pestaña para registrar consumos en 2 segundos.
+          </p>
+        </section>
+      `;
+    }
+
+    function openQuickWidgetSheet() {
+      document.getElementById('sheet-content').innerHTML = buildWidgetMarkup(true);
+      openSheet();
+    }
+
+    function submitWidgetEntry(fromSheet = false) {
+      const dispAmt = parseFloat(state.widgetAmount);
+      if (!dispAmt || dispAmt <= 0) {
+        showToast('Ingresa un monto válido');
+        return;
+      }
+      const isExp = state.widgetMode === 'expense';
+      const baseUsd = toBaseUSD(dispAmt);
+      const cat = state.widgetCategory || 'comida';
+      const c = CATEGORIES[cat] || CATEGORIES.comida;
+      const name = state.widgetConcept.trim() || `${isExp ? 'Consumo' : 'Ingreso'} · ${c.label}`;
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      state.transactions.unshift({
+        id: Date.now(),
+        name,
+        cat,
+        dateISO: '2026-12-24',
+        time,
+        amount: isExp ? -baseUsd : baseUsd,
+        account: state.widgetMethod,
+      });
+      state.accounts.everyday = Math.max(0, state.accounts.everyday + (isExp ? -baseUsd : baseUsd));
+      state.widgetConcept = '';
+      saveState();
+      if (fromSheet) closeSheet();
+      showToast(`Registrado: ${isExp ? '−' : '+'}${currencySymbol()}${dispAmt.toFixed(2)} (${state.widgetMethod})`);
+      render();
+    }
+
+    function openEditBudgetSheet(key) {
+      const c = CATEGORIES[key];
+      const curDisp = Math.round(toDisplayAmount(state.budgetLimits[key]));
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Editar límite: ${c.label}</h3>
+        <form onsubmit="event.preventDefault(); state.budgetLimits['${key}']=Math.max(10,toBaseUSD(parseFloat(document.getElementById('b-lim').value)||${curDisp})); saveState(); closeSheet(); showToast('Presupuesto actualizado'); render();" class="mt-4 flex flex-col gap-3">
+          <div class="flex items-center rounded-[18px] border border-black/10 bg-white/85 px-4 py-2.5">
+            <span class="mr-2 text-[22px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+            <input id="b-lim" type="number" min="10" step="10" value="${curDisp}" class="w-full bg-transparent text-[24px] font-bold outline-none" />
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="const i=document.getElementById('b-lim'); i.value=Math.max(10,Number(i.value)-50);" class="glass-compact flex-1 cursor-pointer rounded-full py-2 text-[12.5px] font-semibold">−${currencySymbol()}50</button>
+            <button type="button" onclick="const i=document.getElementById('b-lim'); i.value=Number(i.value)+50;" class="glass-compact flex-1 cursor-pointer rounded-full py-2 text-[12.5px] font-semibold">+${currencySymbol()}50</button>
+            <button type="button" onclick="const i=document.getElementById('b-lim'); i.value=Number(i.value)+200;" class="glass-compact flex-1 cursor-pointer rounded-full py-2 text-[12.5px] font-semibold">+${currencySymbol()}200</button>
+          </div>
+          <button type="submit" class="w-full cursor-pointer rounded-full bg-[#17171a] py-3.5 text-[14.5px] font-semibold text-white">Guardar límite</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function openEditAllBudgetsSheet() {
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Editar todos los presupuestos</h3>
+        <form onsubmit="handleSaveAllBudgets(event)" class="mt-3 flex flex-col gap-2.5">
+          ${BUDGET_KEYS.map((k) => {
+            const c = CATEGORIES[k];
+            const val = Math.round(toDisplayAmount(state.budgetLimits[k]));
+            return `
+              <div class="flex items-center justify-between gap-3 rounded-[14px] bg-white/75 px-3 py-2 border border-black/5">
+                <span class="flex items-center gap-2 text-[13.5px] font-semibold">
+                  <i class="size-2.5 rounded-full" style="background:${c.color}"></i>${c.label}
+                </span>
+                <div class="flex items-center gap-1 rounded-[10px] bg-white px-2.5 py-1 border border-black/10">
+                  <span class="text-[12px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+                  <input id="all-b-${k}" type="number" min="10" step="10" value="${val}" class="w-20 bg-transparent text-right text-[14px] font-bold outline-none" />
+                </div>
+              </div>
+            `;
+          }).join('')}
+          <button type="submit" class="mt-2 w-full cursor-pointer rounded-full bg-[#17171a] py-3.5 text-[14.5px] font-semibold text-white">Guardar todos</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function handleSaveAllBudgets(e) {
+      e.preventDefault();
+      BUDGET_KEYS.forEach((k) => {
+        const val = parseFloat(document.getElementById(`all-b-${k}`).value);
+        if (val > 0) state.budgetLimits[k] = toBaseUSD(val);
+      });
+      saveState();
+      closeSheet();
+      showToast('Todos los presupuestos actualizados');
+      render();
+    }
+
+    function openPayCreditSheet() {
+      const cc = state.creditCards[state.activeCreditCardIdx];
+      const balDisplay = Math.round(toDisplayAmount(cc.balance));
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Pagar ${cc.alias}</h3>
+        <p class="text-[12.5px] text-[#5b5962]">Saldo actual: ${formatMoney(cc.balance, true)}</p>
+        <form onsubmit="event.preventDefault(); const v=Math.min(${cc.balance},toBaseUSD(parseFloat(document.getElementById('cc-pay').value)||0)); if(v>0){cc.balance-=v; state.accounts.everyday=Math.max(0,state.accounts.everyday-v); state.transactions.unshift({id:Date.now(),name:'Pago '+cc.alias,cat:'compras',dateISO:'2026-12-24',time:'Ahora',amount:-v,account:'Débito'});} saveState(); closeSheet(); showToast('Pago aplicado'); render();" class="mt-4 flex flex-col gap-3">
+          <div class="flex items-center rounded-[16px] border border-black/10 bg-white/85 px-4 py-2.5">
+            <span class="mr-2 text-[20px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+            <input id="cc-pay" type="number" min="1" step="0.01" value="${balDisplay}" class="w-full bg-transparent text-[22px] font-bold outline-none" />
+          </div>
+          <button type="submit" class="w-full cursor-pointer rounded-full bg-[#17171a] py-3.5 text-[14.5px] font-semibold text-white">Pagar tarjeta</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function openAddCreditCardSheet() {
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Añadir tarjeta de crédito</h3>
+        <form onsubmit="event.preventDefault(); state.creditCards.push({id:'cc-'+Date.now(),alias:document.getElementById('nca').value,bank:'Banco Personal',network:'Mastercard',last4:document.getElementById('ncl4').value,fullNumber:'5412 7500 8821 '+document.getElementById('ncl4').value,expiry:'08/30',cvv:'829',limit:toBaseUSD(parseFloat(document.getElementById('nclim').value)||3000),balance:toBaseUSD(parseFloat(document.getElementById('ncbal').value)||0),cutoffDay:18,dueDay:5,frozen:false,revealed:false,theme:'from-[#064e3b] via-[#0f766e] to-[#0f172a]'}); state.activeCreditCardIdx=state.creditCards.length-1; state.cardTab='credit'; saveState(); closeSheet(); showToast('Tarjeta añadida'); render();" class="mt-3 flex flex-col gap-2.5">
+          <input id="nca" required placeholder="Alias (ej. Oro)" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="ncl4" required maxlength="4" placeholder="Últimos 4" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+            <input id="nclim" required type="number" placeholder="Límite (${currencySymbol()})" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          </div>
+          <input id="ncbal" type="number" placeholder="Saldo usado (${currencySymbol()} opc.)" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <button type="submit" class="mt-1 w-full cursor-pointer rounded-full bg-[#17171a] py-3 text-[14.5px] font-semibold text-white">Agregar</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function openAddGoalSheet() {
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Añadir nueva meta</h3>
+        <form onsubmit="event.preventDefault(); state.goals.push({id:'g-'+Date.now(),name:document.getElementById('gn').value,target:toBaseUSD(parseFloat(document.getElementById('gt').value)||1000),current:toBaseUSD(parseFloat(document.getElementById('gi').value)||0),note:document.getElementById('gno').value||'Meta personal',icon:'plane',color:'#2563eb',custom:true}); saveState(); closeSheet(); showToast('Meta creada'); render();" class="mt-3 flex flex-col gap-2.5">
+          <input id="gn" required placeholder="Nombre de la meta" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="gt" required type="number" placeholder="Objetivo (${currencySymbol()})" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+            <input id="gi" type="number" placeholder="Inicial (${currencySymbol()})" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          </div>
+          <input id="gno" placeholder="Nota o fecha (ej. Dic 2027)" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <button type="submit" class="mt-1 w-full cursor-pointer rounded-full bg-[#17171a] py-3 text-[14.5px] font-semibold text-white">Guardar meta</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function openContributeGoalSheet(id) {
+      const g = state.goals.find((x) => x.id === id);
+      if (!g) return;
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Aportar a ${g.name}</h3>
+        <form onsubmit="event.preventDefault(); const v=parseFloat(document.getElementById('ga-amt').value)||0; if(v>0){contributeGoal('${id}', v);} closeSheet();" class="mt-4 flex flex-col gap-3">
+          <div class="flex items-center rounded-[16px] border border-black/10 bg-white/85 px-4 py-2.5">
+            <span class="mr-2 text-[20px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+            <input id="ga-amt" type="number" min="1" step="0.01" required placeholder="200" class="w-full bg-transparent text-[22px] font-bold outline-none" />
+          </div>
+          <button type="submit" class="w-full cursor-pointer rounded-full bg-[#17171a] py-3.5 text-[14.5px] font-semibold text-white">Aportar ahora</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function openAddLoanSheet() {
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Nuevo préstamo</h3>
+        <form onsubmit="handleAddLoan(event)" class="mt-3 flex flex-col gap-2.5">
+          <select id="ln-type" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[13.5px] font-semibold outline-none">
+            <option value="lent">Me deben (Yo presté)</option>
+            <option value="borrowed">Yo debo (Me prestaron)</option>
+          </select>
+          <input id="ln-person" required placeholder="Persona o entidad" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="ln-amount" required type="number" step="0.01" min="1" placeholder="Monto (${currencySymbol()})" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+            <input id="ln-paid" type="number" step="0.01" min="0" placeholder="Pagado (${currencySymbol()} opc.)" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          </div>
+          <input id="ln-due" type="date" value="2027-01-31" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[13.5px] outline-none" />
+          <input id="ln-note" placeholder="Nota o motivo (opcional)" class="rounded-[14px] border border-black/10 bg-white/85 px-3.5 py-2.5 text-[14px] outline-none" />
+          <button type="submit" class="mt-1 w-full cursor-pointer rounded-full bg-[#17171a] py-3 text-[14.5px] font-semibold text-white">Guardar préstamo</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function handleAddLoan(e) {
+      e.preventDefault();
+      const type = document.getElementById('ln-type').value;
+      const person = document.getElementById('ln-person').value.trim();
+      const amount = toBaseUSD(parseFloat(document.getElementById('ln-amount').value) || 0);
+      const paid = toBaseUSD(parseFloat(document.getElementById('ln-paid').value) || 0);
+      const dueDate = document.getElementById('ln-due').value || '2027-01-31';
+      const note = document.getElementById('ln-note').value.trim();
+      if (!person || amount <= 0) return;
+
+      state.loans.unshift({
+        id: 'ln-' + Date.now(), type, person, amount, paid: Math.min(amount, paid),
+        dueDate, note, settled: paid >= amount,
+      });
+      saveState();
+      closeSheet();
+      showToast('Préstamo registrado');
+      render();
+    }
+
+    function openLoanPaySheet(id) {
+      const l = state.loans.find((x) => x.id === id);
+      if (!l) return;
+      const remDisp = Math.round(toDisplayAmount(Math.max(0, l.amount - l.paid)));
+      document.getElementById('sheet-content').innerHTML = `
+        <h3 class="text-[19px] font-bold">Abonar a ${l.person}</h3>
+        <p class="text-[12.5px] text-[#5b5962]">Restante: ${formatMoney(Math.max(0, l.amount - l.paid))}</p>
+        <form onsubmit="handleLoanPay(event, '${id}')" class="mt-3 flex flex-col gap-3">
+          <div class="flex items-center rounded-[16px] border border-black/10 bg-white/85 px-4 py-2.5">
+            <span class="mr-2 text-[20px] font-bold text-[#5b5962]">${currencySymbol()}</span>
+            <input id="lp-amt" type="number" step="0.01" min="1" value="${remDisp}" required class="w-full bg-transparent text-[22px] font-bold outline-none" />
+          </div>
+          <label class="flex items-center gap-2 text-[12.5px] font-medium text-[#5b5962]">
+            <input id="lp-log" type="checkbox" checked class="size-4 accent-[#17171a]" />
+            Registrar también en Actividad
+          </label>
+          <button type="submit" class="w-full cursor-pointer rounded-full bg-[#17171a] py-3.5 text-[14.5px] font-semibold text-white">Registrar abono</button>
+        </form>
+      `;
+      openSheet();
+    }
+
+    function handleLoanPay(e, id) {
+      e.preventDefault();
+      const l = state.loans.find((x) => x.id === id);
+      if (!l) return;
+      const dispAmt = parseFloat(document.getElementById('lp-amt').value) || 0;
+      const addLog = document.getElementById('lp-log').checked;
+      const baseUsd = toBaseUSD(dispAmt);
+      if (baseUsd <= 0) return;
+
+      l.paid = Math.min(l.amount, l.paid + baseUsd);
+      if (l.paid >= l.amount - 0.01) l.settled = true;
+
+      if (addLog) {
+        const isIncoming = l.type === 'lent';
+        state.transactions.unshift({
+          id: Date.now(),
+          name: `Abono préstamo: ${l.person}`,
+          cat: 'prestamo',
+          dateISO: '2026-12-24',
+          time: 'Ahora',
+          amount: isIncoming ? baseUsd : -baseUsd,
+          account: 'Débito •• 4821',
+        });
+        state.accounts.everyday = Math.max(0, state.accounts.everyday + (isIncoming ? baseUsd : -baseUsd));
+      }
+      saveState();
+      closeSheet();
+      showToast('Abono registrado');
+      render();
+    }
+
+    // =========================================================================
+    // 17. INTERACTIVE CHART SCRUBBING & MAIN RENDER
+    // =========================================================================
+    function bindCharts() {
+      document.querySelectorAll('[data-chart-wrap]').forEach((wrap) => {
+        const svg = wrap.querySelector('svg');
+        const pill = wrap.querySelector('.chart-pill');
+        const dot = wrap.querySelector('.chart-dot');
+        const pts = JSON.parse(svg.dataset.pts);
+        const w = Number(svg.dataset.width);
+        const move = (cx) => {
+          const rect = svg.getBoundingClientRect();
+          const idx = Math.round(Math.max(0, Math.min(1, (cx - rect.left) / rect.width)) * (pts.length - 1));
+          const p = pts[idx];
+          dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+          pill.textContent = `${currencySymbol()}${(p.v * currencyFactor()).toFixed(1)}K`;
+          pill.style.left = `${Math.min(Math.max((p.x / w) * 100, 14), 80)}%`;
+        };
+        svg.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons > 0) move(e.clientX); });
+        svg.addEventListener('pointerdown', (e) => move(e.clientX));
+      });
+
+      const aheadSvg = document.querySelector('[data-ahead-svg]');
+      if (aheadSvg) {
+        const len = Number(aheadSvg.dataset.len);
+        const scrub = (cx) => {
+          const rect = aheadSvg.getBoundingClientRect();
+          const idx = Math.round(Math.max(0, Math.min(1, (cx - rect.left) / rect.width)) * (len - 1));
+          if (idx !== state.aheadCursorIdx) {
+            state.aheadCursorIdx = idx;
+            render();
+          }
+        };
+        aheadSvg.addEventListener('pointerdown', (e) => scrub(e.clientX));
+        aheadSvg.addEventListener('pointermove', (e) => { if (e.buttons > 0) scrub(e.clientX); });
+      }
+    }
+
+    function render() {
+      renderHeader();
+      updateNavDock();
+      const map = {
+        home: renderHome,
+        budgets: renderBudgets,
+        flow: renderFlow,
+        activity: renderActivity,
+        calendar: renderCalendar,
+        ahead: renderAhead,
+        cards: renderCards,
+        goals: renderGoals,
+        loans: renderLoans,
+        export: renderExport,
+        widget: renderWidget,
+      };
+      document.getElementById('screen-content').innerHTML = (map[state.screen] || renderHome)();
+      bindCharts();
+    }
+
+    window.addEventListener('DOMContentLoaded', render);
+  </script>
+</body>
+</html>

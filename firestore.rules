@@ -1,0 +1,309 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isShortString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidUserProfile(p) {
+      return p is map
+        && p.keys().hasOnly([
+          'nickname', 'avatarIcon', 'customEmoji', 'avatarColorKey', 'accentKey',
+          'showCents', 'compactCards', 'mainGoal', 'topSpendCats', 'payFrequency',
+          'monthlyIncomeEstimate', 'preferredLogMethod', 'alertLoansDue',
+          'alertSubscriptionsDue', 'alertBudgetNearLimit', 'alertCreditCardsDue',
+          'budgetAlertThresholdPct', 'discreetMode', 'biometricLockEnabled'
+        ])
+        && (!('nickname' in p) || isShortString(p.nickname, 32))
+        && (!('avatarIcon' in p) || isShortString(p.avatarIcon, 20))
+        && (!('customEmoji' in p) || isShortString(p.customEmoji, 8))
+        && (!('avatarColorKey' in p) || isShortString(p.avatarColorKey, 20))
+        && (!('accentKey' in p) || isShortString(p.accentKey, 20))
+        && (!('showCents' in p) || p.showCents is bool)
+        && (!('compactCards' in p) || p.compactCards is bool)
+        && (!('mainGoal' in p) || isShortString(p.mainGoal, 64))
+        && (!('topSpendCats' in p) || (p.topSpendCats is list && p.topSpendCats.size() <= 6))
+        && (!('payFrequency' in p) || isShortString(p.payFrequency, 20))
+        && (!('monthlyIncomeEstimate' in p) || (p.monthlyIncomeEstimate is number && p.monthlyIncomeEstimate >= 0))
+        && (!('preferredLogMethod' in p) || isShortString(p.preferredLogMethod, 20))
+        && (!('alertLoansDue' in p) || p.alertLoansDue is bool)
+        && (!('alertSubscriptionsDue' in p) || p.alertSubscriptionsDue is bool)
+        && (!('alertBudgetNearLimit' in p) || p.alertBudgetNearLimit is bool)
+        && (!('alertCreditCardsDue' in p) || p.alertCreditCardsDue is bool)
+        && (!('budgetAlertThresholdPct' in p) || (p.budgetAlertThresholdPct is number && p.budgetAlertThresholdPct >= 50 && p.budgetAlertThresholdPct <= 99))
+        && (!('discreetMode' in p) || p.discreetMode is bool)
+        && (!('biometricLockEnabled' in p) || p.biometricLockEnabled is bool);
+    }
+
+    function isValidUserConfig(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'currency', 'exchangeRate', 'displayName', 'email',
+        'everyday', 'savings', 'invested', 'sankeyAhorro', 'sankeyInvested',
+        'savingsName', 'investedName', 'customSavingsFunds',
+        'budgetLimits', 'worthData',
+        'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
+        'debitFrozen', 'schemaVersion', 'userProfile', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && (data.currency == 'PEN' || data.currency == 'USD')
+      && data.exchangeRate is number && data.exchangeRate >= 0.5 && data.exchangeRate <= 20.0
+      && isShortString(data.displayName, 100)
+      && isShortString(data.email, 160)
+      && data.everyday is number && data.everyday >= 0
+      && data.savings is number && data.savings >= 0
+      && data.invested is number && data.invested >= 0
+      && (!('savingsName' in data) || isShortString(data.savingsName, 50))
+      && (!('investedName' in data) || isShortString(data.investedName, 50))
+      && (!('customSavingsFunds' in data) || (data.customSavingsFunds is list && data.customSavingsFunds.size() <= 20))
+      && data.sankeyAhorro is number && data.sankeyAhorro >= 0
+      && data.sankeyInvested is number && data.sankeyInvested >= 0
+      && data.budgetLimits is map && data.budgetLimits.size() <= 16
+      && data.worthData is list && data.worthData.size() >= 1 && data.worthData.size() <= 60
+      && data.whatIfFlightsMarch is bool
+      && data.whatIfTenLessDay is bool
+      && data.whatIfStopGym is bool
+      && data.whatIfNoStudioWork is bool
+      && data.debitFrozen is bool
+      && (!('schemaVersion' in data) || (data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 999))
+      && (!('userProfile' in data) || isValidUserProfile(data.userProfile))
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'txIdNum', 'name', 'cat', 'dateISO', 'time', 'amount', 'account',
+        'txType', 'notes', 'subscriptionFlag', 'subscriptionId', 'cardId', 'goalId', 'loanId',
+        'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && data.txIdNum is number
+      && isNonEmptyString(data.name, 120)
+      && isNonEmptyString(data.cat, 32)
+      && data.dateISO is string && data.dateISO.size() == 10 && data.dateISO.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      && isNonEmptyString(data.time, 10)
+      && data.amount is number
+      && isNonEmptyString(data.account, 60)
+      && (!('txType' in data) || isShortString(data.txType, 20))
+      && (!('notes' in data) || isShortString(data.notes, 240))
+      && (!('subscriptionFlag' in data) || data.subscriptionFlag is bool)
+      && (!('subscriptionId' in data) || isShortString(data.subscriptionId, 128))
+      && (!('cardId' in data) || isShortString(data.cardId, 128))
+      && (!('goalId' in data) || isShortString(data.goalId, 128))
+      && (!('loanId' in data) || isShortString(data.loanId, 128))
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGoal(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'name', 'current', 'target', 'icon', 'colorHex', 'note', 'customGoal',
+        'contributions', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isNonEmptyString(data.name, 100)
+      && data.current is number && data.current >= 0
+      && data.target is number && data.target > 0
+      && isNonEmptyString(data.icon, 30)
+      && data.colorHex is number
+      && isShortString(data.note, 160)
+      && data.customGoal is bool
+      && (!('contributions' in data) || (data.contributions is list && data.contributions.size() <= 100))
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoan(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'type', 'person', 'amount', 'paid', 'dueDate', 'note', 'settled',
+        'personAvatar', 'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && (data.type == 'lent' || data.type == 'borrowed')
+      && isNonEmptyString(data.person, 100)
+      && data.amount is number && data.amount > 0
+      && data.paid is number && data.paid >= 0
+      && isNonEmptyString(data.dueDate, 20)
+      && isShortString(data.note, 160)
+      && data.settled is bool
+      && (!('personAvatar' in data) || isShortString(data.personAvatar, 20))
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCreditCard(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'alias', 'bank', 'network', 'last4', 'expiry',
+        'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType',
+        'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isNonEmptyString(data.alias, 80)
+      && isNonEmptyString(data.bank, 80)
+      && isNonEmptyString(data.network, 30)
+      && data.last4 is string && data.last4.size() == 4 && data.last4.matches('^[0-9]{4}$')
+      && isNonEmptyString(data.expiry, 10)
+      && data.limit is number && data.limit > 0
+      && data.balance is number && data.balance >= 0
+      && data.cutoffDay is number && data.cutoffDay >= 1 && data.cutoffDay <= 31
+      && data.dueDay is number && data.dueDay >= 1 && data.dueDay <= 31
+      && data.frozen is bool
+      && isNonEmptyString(data.paletteKey, 30)
+      && (!('cardType' in data) || (data.cardType == 'credit' || data.cardType == 'debit'))
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubscription(data, userId) {
+      return data.keys().hasOnly([
+        'userId', 'name', 'providerKey', 'category', 'amount',
+        'billingDay', 'billingCycle', 'billingMonth', 'paidMonths',
+        'account', 'cardId', 'colorHex', 'note', 'active',
+        'createdAt', 'updatedAt'
+      ])
+      && data.userId == userId
+      && isNonEmptyString(data.name, 100)
+      && isNonEmptyString(data.providerKey, 32)
+      && isNonEmptyString(data.category, 32)
+      && data.amount is number && data.amount > 0
+      && data.billingDay is number && data.billingDay >= 1 && data.billingDay <= 31
+      && (data.billingCycle == 'monthly' || data.billingCycle == 'yearly')
+      && data.billingMonth is number && data.billingMonth >= 1 && data.billingMonth <= 12
+      && data.paidMonths is list && data.paidMonths.size() <= 120
+      && isNonEmptyString(data.account, 60)
+      && (!('cardId' in data) || isShortString(data.cardId, 128))
+      && data.colorHex is number
+      && isShortString(data.note, 160)
+      && data.active is bool
+      && isValidTimestamp(data.createdAt)
+      && isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserConfig(incoming(), userId);
+      allow update: if isOwner(userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'currency', 'exchangeRate', 'displayName', 'email',
+          'everyday', 'savings', 'invested', 'sankeyAhorro', 'sankeyInvested',
+          'savingsName', 'investedName', 'customSavingsFunds',
+          'budgetLimits', 'worthData',
+          'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
+          'debitFrozen', 'schemaVersion', 'userProfile', 'updatedAt'
+        ])
+        && isValidUserConfig(incoming(), userId);
+      allow delete: if isOwner(userId);
+
+      match /transactions/{txId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(txId) && isValidTransaction(incoming(), userId);
+        allow update: if isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'txIdNum', 'name', 'cat', 'dateISO', 'time', 'amount', 'account',
+            'txType', 'notes', 'subscriptionFlag', 'subscriptionId', 'cardId', 'goalId', 'loanId',
+            'updatedAt'
+          ])
+          && isValidTransaction(incoming(), userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /goals/{goalId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(goalId) && isValidGoal(incoming(), userId);
+        allow update: if isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'current', 'target', 'icon', 'colorHex', 'note', 'customGoal',
+            'contributions', 'updatedAt'
+          ])
+          && isValidGoal(incoming(), userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /loans/{loanId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(loanId) && isValidLoan(incoming(), userId);
+        allow update: if isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'type', 'person', 'amount', 'paid', 'dueDate', 'note', 'settled', 'personAvatar', 'updatedAt'
+          ])
+          && isValidLoan(incoming(), userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /creditCards/{cardId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(cardId) && isValidCreditCard(incoming(), userId);
+        allow update: if isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'alias', 'bank', 'network', 'last4', 'expiry',
+            'limit', 'balance', 'cutoffDay', 'dueDay', 'frozen', 'paletteKey', 'cardType', 'updatedAt'
+          ])
+          && isValidCreditCard(incoming(), userId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /subscriptions/{subId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(subId) && isValidSubscription(incoming(), userId);
+        allow update: if isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'providerKey', 'category', 'amount',
+            'billingDay', 'billingCycle', 'billingMonth', 'paidMonths',
+            'account', 'cardId', 'colorHex', 'note', 'active', 'updatedAt'
+          ])
+          && isValidSubscription(incoming(), userId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

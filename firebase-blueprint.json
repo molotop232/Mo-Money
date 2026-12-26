@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "UserConfig": {
+      "title": "UserConfig",
+      "description": "User financial profile, accounts, budget limits, currency settings, and projection toggles.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "currency": { "type": "string", "enum": ["PEN", "USD"] },
+        "exchangeRate": { "type": "number", "description": "USD to PEN exchange rate." },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "everyday": { "type": "number" },
+        "savings": { "type": "number" },
+        "invested": { "type": "number" },
+        "sankeyAhorro": { "type": "number" },
+        "sankeyInvested": { "type": "number" },
+        "budgetLimits": { "type": "object", "description": "Map of category key to monthly limit in USD base." },
+        "worthData": { "type": "array", "items": { "type": "number" } },
+        "whatIfFlightsMarch": { "type": "boolean" },
+        "whatIfTenLessDay": { "type": "boolean" },
+        "whatIfStopGym": { "type": "boolean" },
+        "whatIfNoStudioWork": { "type": "boolean" },
+        "debitFrozen": { "type": "boolean" },
+        "schemaVersion": { "type": "number", "description": "Non-destructive client schema version." },
+        "userProfile": { "type": "object", "description": "Synced customization, avatar, and smart alert preferences." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "currency",
+        "exchangeRate",
+        "displayName",
+        "email",
+        "everyday",
+        "savings",
+        "invested",
+        "sankeyAhorro",
+        "sankeyInvested",
+        "budgetLimits",
+        "worthData",
+        "whatIfFlightsMarch",
+        "whatIfTenLessDay",
+        "whatIfStopGym",
+        "whatIfNoStudioWork",
+        "debitFrozen",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Single income or expense entry synced in real time between Android and PC.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txIdNum": { "type": "number" },
+        "name": { "type": "string" },
+        "cat": { "type": "string" },
+        "dateISO": { "type": "string" },
+        "time": { "type": "string" },
+        "amount": { "type": "number" },
+        "account": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txIdNum", "name", "cat", "dateISO", "time", "amount", "account", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Personal savings goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "current": { "type": "number" },
+        "target": { "type": "number" },
+        "icon": { "type": "string" },
+        "colorHex": { "type": "number" },
+        "note": { "type": "string" },
+        "customGoal": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "current", "target", "icon", "colorHex", "note", "customGoal", "createdAt", "updatedAt"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Loan lent or borrowed record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["lent", "borrowed"] },
+        "person": { "type": "string" },
+        "amount": { "type": "number" },
+        "paid": { "type": "number" },
+        "dueDate": { "type": "string" },
+        "note": { "type": "string" },
+        "settled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "person", "amount", "paid", "dueDate", "note", "settled", "createdAt", "updatedAt"]
+    },
+    "CreditCard": {
+      "title": "CreditCard",
+      "description": "Masked credit card metadata (never stores full PAN or CVV).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "alias": { "type": "string" },
+        "bank": { "type": "string" },
+        "network": { "type": "string" },
+        "last4": { "type": "string" },
+        "expiry": { "type": "string" },
+        "limit": { "type": "number" },
+        "balance": { "type": "number" },
+        "cutoffDay": { "type": "number" },
+        "dueDay": { "type": "number" },
+        "frozen": { "type": "boolean" },
+        "paletteKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "alias",
+        "bank",
+        "network",
+        "last4",
+        "expiry",
+        "limit",
+        "balance",
+        "cutoffDay",
+        "dueDay",
+        "frozen",
+        "paletteKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Recurring subscription or monthly utility payment.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "providerKey": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "billingDay": { "type": "number" },
+        "billingCycle": { "type": "string", "enum": ["monthly", "yearly"] },
+        "billingMonth": { "type": "number" },
+        "paidMonths": { "type": "array", "items": { "type": "string" } },
+        "account": { "type": "string" },
+        "cardId": { "type": "string" },
+        "colorHex": { "type": "number" },
+        "note": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "providerKey", "category", "amount", "billingDay", "billingCycle", "billingMonth", "paidMonths", "account", "colorHex", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserConfig" },
+      "description": "Authenticated user's financial configuration and balances."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User's income and expense transactions."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User's savings goals."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/Loan" },
+      "description": "User's lent and borrowed loans."
+    },
+    "/users/{userId}/creditCards/{cardId}": {
+      "schema": { "$ref": "#/entities/CreditCard" },
+      "description": "User's credit cards (masked metadata only)."
+    },
+    "/users/{userId}/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "User's recurring subscriptions and monthly utility bills."
+    }
+  }
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface_bg">#EB141821</color>
+    <color name="widget_surface_stroke">#29FFFFFF</color>
+    <color name="widget_ink_primary">#F8FAFC</color>
+    <color name="widget_ink_secondary">#94A3B8</color>
+    <color name="widget_chip_bg">#1FFFFFFF</color>
+    <color name="widget_accent_bg">#F8FAFC</color>
+    <color name="widget_accent_fg">#0F172A</color>
+    <color name="widget_positive">#34D399</color>
+    <color name="widget_track_bg">#2EFFFFFF</color>
+</resources>

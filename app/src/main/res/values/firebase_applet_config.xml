@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-momoney-91bb90be-1d2c-491b-9dd7-2d00b20324cf</string>
+    <string name="recaptcha_site_key" translatable="false">6LcFLlEuAAAAAAxTd7zc8_ReeO8bKYHbxaAJxHSb</string>
+</resources>

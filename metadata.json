@@ -1,0 +1,6 @@
+{
+  "name": "Mo Money",
+  "description": "Finanzas personales con diseño glassmórfico, doble divisa (S/ PEN y $ USD), presupuestos editables, diagrama Sankey, proyección, tarjetas, metas, actividad, calendario, préstamos, exportación Excel/CSV y widget rápido.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
