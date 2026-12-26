@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_mo_money_fg_1798179310357"
+        android:drawable="@drawable/ic_mo_money_fg_crop"
         android:gravity="center" />
 </layer-list>

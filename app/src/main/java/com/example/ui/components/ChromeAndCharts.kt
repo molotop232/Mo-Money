@@ -409,17 +409,11 @@ private data class NavTabItem(
     val icon: ImageVector
 )
 
-private val NAV_TABS = listOf(
+private val PRIMARY_NAV_TABS = listOf(
     NavTabItem(AppScreen.HOME, "Inicio", Icons.Outlined.Home),
     NavTabItem(AppScreen.ACTIVITY, "Actividad", Icons.AutoMirrored.Outlined.FormatListBulleted),
-    NavTabItem(AppScreen.CALENDAR, "Calendario", Icons.Outlined.CalendarMonth),
-    NavTabItem(AppScreen.SUBSCRIPTIONS, "Suscripc.", Icons.Outlined.Subscriptions),
-    NavTabItem(AppScreen.AHEAD, "Proyección", Icons.Outlined.Timeline),
     NavTabItem(AppScreen.CARDS, "Tarjetas", Icons.Outlined.CreditCard),
-    NavTabItem(AppScreen.GOALS, "Metas", Icons.Outlined.Place),
-    NavTabItem(AppScreen.LOANS, "Préstamos", Icons.Outlined.AttachMoney),
-    NavTabItem(AppScreen.EXPORT, "Excel", Icons.Outlined.Description),
-    NavTabItem(AppScreen.WIDGET, "Widget", Icons.Outlined.Bolt)
+    NavTabItem(AppScreen.GOALS, "Metas", Icons.Outlined.Place)
 )
 
 @Composable
@@ -427,12 +421,15 @@ fun FloatingBottomDock(
     currentScreen: AppScreen,
     onSelectScreen: (AppScreen) -> Unit,
     onQuickAddClick: () -> Unit,
+    onOpenMenu: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val activeTab = when (currentScreen) {
-        AppScreen.BUDGETS, AppScreen.FLOW -> AppScreen.HOME
-        else -> currentScreen
-    }
+    val inSecondaryMenu = currentScreen !in setOf(
+        AppScreen.HOME,
+        AppScreen.ACTIVITY,
+        AppScreen.CARDS,
+        AppScreen.GOALS
+    )
 
     Row(
         modifier = modifier
@@ -452,17 +449,17 @@ fun FloatingBottomDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NAV_TABS.forEach { tab ->
-                    val isSelected = tab.screen == activeTab
+                PRIMARY_NAV_TABS.forEach { tab ->
+                    val isSelected = tab.screen == currentScreen
                     val fg by animateColorAsState(if (isSelected) InkPrimary else InkSecondary, label = "tabFg")
 
                     Column(
                         modifier = Modifier
+                            .weight(1f)
                             .minimumInteractiveComponentSize()
                             .then(
                                 if (isSelected) {
@@ -474,7 +471,7 @@ fun FloatingBottomDock(
                                 } else Modifier.clip(CircleShape)
                             )
                             .clickable { onSelectScreen(tab.screen) }
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 4.dp, vertical = 7.dp)
                             .testTag("nav_${tab.screen.name.lowercase()}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -491,9 +488,47 @@ fun FloatingBottomDock(
                             color = fg,
                             fontSize = 9.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                // 5th item: Sectioned Menu button
+                val menuFg by animateColorAsState(if (inSecondaryMenu) InkPrimary else InkSecondary, label = "menuFg")
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .then(
+                            if (inSecondaryMenu) {
+                                Modifier.liquidGlassSurface(
+                                    shape = CircleShape,
+                                    style = GlassStyle.Clear,
+                                    borderWidth = 1.dp
+                                )
+                            } else Modifier.clip(CircleShape)
+                        )
+                        .clickable { onOpenMenu() }
+                        .padding(horizontal = 4.dp, vertical = 7.dp)
+                        .testTag("nav_menu"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = "Abrir menú de secciones",
+                        tint = menuFg,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = "Menú",
+                        color = menuFg,
+                        fontSize = 9.5.sp,
+                        fontWeight = if (inSecondaryMenu) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
             }
         }

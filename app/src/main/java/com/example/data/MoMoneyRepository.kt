@@ -10,11 +10,8 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
  * Never re-inserts fake demo cards or transactions when a real customer has empty lists.
  */
 class MoMoneyRepository(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
-    private val adapter = moshi.adapter(MoMoneyState::class.java)
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val adapter get() = stateAdapter
 
     private fun keyForUser(uid: String?): String =
         if (uid.isNullOrBlank()) STATE_KEY_GUEST else "${STATE_KEY_USER_PREFIX}${uid}"
@@ -144,6 +141,14 @@ class MoMoneyRepository(context: Context) {
     }
 
     companion object {
+        private val moshi: Moshi by lazy {
+            Moshi.Builder()
+                .addLast(KotlinJsonAdapterFactory())
+                .build()
+        }
+        private val stateAdapter by lazy {
+            moshi.adapter(MoMoneyState::class.java)
+        }
         private const val PREFS_NAME = "mo_money_prefs"
         private const val STATE_KEY_GUEST = "mo_money_guest_v3"
         private const val STATE_KEY_USER_PREFIX = "mo_money_user_v3_"

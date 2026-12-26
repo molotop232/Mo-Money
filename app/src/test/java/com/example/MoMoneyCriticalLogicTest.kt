@@ -339,11 +339,11 @@ class MoMoneyCriticalLogicTest {
         assertEquals(290.0, afterPay.accounts.savings, 0.001)
         assertEquals(100.0, afterPay.creditCards.first().balance, 0.001)
 
-        // Migration v3 -> v4 preserves privacy toggles cleanly
+        // Migration v3 -> latest preserves privacy toggles cleanly
         val v3State = afterPay.copy(schemaVersion = 3, userProfile = UserProfile(discreetMode = true, biometricLockEnabled = true))
-        val migratedV4 = MoMoneyStateMigration.migrateState(v3State)
-        assertEquals(4, migratedV4.schemaVersion)
-        assertTrue(migratedV4.userProfile.discreetMode)
-        assertTrue(migratedV4.userProfile.biometricLockEnabled)
+        val migratedLatest = MoMoneyStateMigration.migrateState(v3State)
+        assertEquals(MoMoneyStateMigration.CURRENT_SCHEMA_VERSION, migratedLatest.schemaVersion)
+        assertTrue(migratedLatest.userProfile.discreetMode)
+        assertTrue(migratedLatest.userProfile.biometricLockEnabled)
     }
 }

@@ -235,7 +235,7 @@ object ExportHelper {
         }
     }
 
-    private fun shareFile(context: Context, file: File, mimeType: String, title: String) {
+    internal fun shareFile(context: Context, file: File, mimeType: String, title: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mimeType

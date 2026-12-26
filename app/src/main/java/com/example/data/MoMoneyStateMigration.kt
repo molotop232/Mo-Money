@@ -9,7 +9,7 @@ import kotlin.math.max
  * cards, or subscriptions.
  */
 object MoMoneyStateMigration {
-    const val CURRENT_SCHEMA_VERSION = 4
+    const val CURRENT_SCHEMA_VERSION = 5
 
     fun migrateState(savedState: MoMoneyState): MoMoneyState {
         var working = savedState
@@ -101,7 +101,26 @@ object MoMoneyStateMigration {
             )
         }
 
-        // Always keep baseline safety invariants for any future v4+ patches without overriding user data
+        // Step 4 -> 5: Normalize customCategories & recurringRules non-destructively
+        if (initialVersion < 5) {
+            val cleanCats = working.customCategories.filter { it.id.isNotBlank() && it.label.isNotBlank() }
+            val cleanRules = working.recurringRules.map { r ->
+                r.copy(
+                    dayOfMonth = r.dayOfMonth.coerceIn(1, 31),
+                    amount = r.amount.coerceAtLeast(0.0),
+                    categoryId = r.categoryId.ifBlank { if (r.isIncome) "salario" else "hogar" },
+                    account = r.account.ifBlank { "Débito •• 4821" }
+                )
+            }
+            working = working.copy(
+                customCategories = cleanCats,
+                recurringRules = cleanRules
+            )
+        }
+
+        MoMoneyCategories.syncCustom(working.customCategories)
+
+        // Always keep baseline safety invariants for any future v5+ patches without overriding user data
         val finalBudgets = defaultBudgetLimits() + working.budgetLimits
         val finalWorth = if (working.worthData.size < 2) {
             val wk = (MoMoneyCalculations.totalWorth(working) / 1000.0).coerceAtLeast(0.0)

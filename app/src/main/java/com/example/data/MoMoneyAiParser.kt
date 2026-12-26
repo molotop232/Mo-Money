@@ -81,7 +81,7 @@ object MoMoneyAiParser {
             ),
             "dateISO" to Schema.string(description = "Fecha YYYY-MM-DD si aparece o se menciona; si no, usa la fecha actual indicada."),
             "accountHint" to Schema.enumeration(
-                values = listOf("Yape", "Efectivo", "Débito", "Crédito"),
+                values = listOf("Yape", "Plin", "Efectivo", "Débito", "Crédito"),
                 description = "Método de pago inferido del comprobante o dictado."
             ),
             "notes" to Schema.string(description = "Resumen corto adicional (productos, octanaje o tipo de moneda original si fue convertido).")
@@ -256,14 +256,17 @@ object MoMoneyAiParser {
             MoMoneyCalculations.todayIso()
         }
 
-        val hint = json.optString("accountHint", "Yape").trim()
+        val defaultWallet = if (state.debitWallet == "plin") "Plin" else "Yape"
+        val hint = json.optString("accountHint", defaultWallet).trim()
         val resolvedAccount = when {
+            hint.equals("Plin", ignoreCase = true) -> "Plin"
+            hint.equals("Yape", ignoreCase = true) -> "Yape"
             hint.equals("Efectivo", ignoreCase = true) -> "Efectivo"
             hint.equals("Débito", ignoreCase = true) || hint.equals("Debito", ignoreCase = true) -> "Débito •• 4821"
             hint.equals("Crédito", ignoreCase = true) || hint.equals("Credito", ignoreCase = true) -> {
                 state.creditCards.firstOrNull()?.let { "Crédito •• ${it.last4}" } ?: "Débito •• 4821"
             }
-            else -> "Yape"
+            else -> defaultWallet
         }
         val notes = json.optString("notes", "").trim().take(180)
         return ParsedMovementResult(

@@ -74,7 +74,9 @@ fun ExportScreen(
     state: MoMoneyState,
     onRangeChange: (String) -> Unit,
     onExportExcel: () -> Unit,
-    onExportCsv: (String) -> Unit
+    onExportCsv: (String) -> Unit,
+    onExportPdf: () -> Unit = {},
+    onExportImage: () -> Unit = {}
 ) {
     val rows = remember(state.transactions, state.exportRange) {
         MoMoneyCalculations.getFilteredExportTransactions(state)
@@ -178,6 +180,34 @@ fun ExportScreen(
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center
             )
+        }
+
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Reporte visual para compartir", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Text(
+                "Comparte tu resumen del mes con gráficos en formato PDF o imagen vertical lista para WhatsApp.",
+                fontSize = 11.sp,
+                color = InkSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiquidGlassButton(
+                    onClick = onExportPdf,
+                    style = GlassStyle.Regular,
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    modifier = Modifier.weight(1f).testTag("export_pdf_button")
+                ) {
+                    Text("Reporte PDF", color = InkPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+                LiquidGlassButton(
+                    onClick = onExportImage,
+                    style = GlassStyle.Obsidian,
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    modifier = Modifier.weight(1f).testTag("export_png_button")
+                ) {
+                    Text("Imagen PNG", color = OnInk, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
 
         GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -525,8 +555,8 @@ fun ExpandedWidgetCard(
         Spacer(Modifier.height(10.dp))
 
         // Payment Methods
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Yape", "Efectivo", "Débito", "Crédito").forEach { method ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("Yape", "Plin", "Efectivo", "Débito", "Crédito").forEach { method ->
                 val act = state.widgetMethod == method
                 LiquidGlassButton(
                     onClick = { onMethodChange(method) },

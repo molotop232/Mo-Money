@@ -53,11 +53,60 @@ object MoMoneyCategories {
     val FLOW_KEYS = listOf("hogar", "comida", "grifo", "compras", "ocio", "transporte", "suscripciones", "ahorro", "invested", "disponible")
     val ACTIVITY_FILTER_KEYS = BUDGET_KEYS + listOf("salario", "estudio", "prestamo")
 
+    @Volatile
+    private var customMap: Map<String, CategoryInfo> = emptyMap()
+
+    fun syncCustom(customCategories: List<CustomCategory>) {
+        customMap = customCategories.associate { c ->
+            val tint = Color(c.colorHex)
+            c.id to CategoryInfo(
+                id = c.id,
+                label = c.label,
+                shortLabel = c.label.take(10),
+                color = tint,
+                bgColor = tint.copy(alpha = 0.16f),
+                iconName = c.iconName.ifBlank { if (c.isIncome) "wallet" else "bag" }
+            )
+        }
+    }
+
+    fun expenseKeys(customCategories: List<CustomCategory> = emptyList()): List<String> =
+        BUDGET_KEYS + customCategories.filter { !it.isIncome }.map { it.id }
+
+    fun incomeKeys(customCategories: List<CustomCategory> = emptyList()): List<String> =
+        listOf("salario", "estudio", "prestamo") + customCategories.filter { it.isIncome }.map { it.id }
+
+    fun activityFilterKeys(customCategories: List<CustomCategory> = emptyList()): List<String> =
+        ACTIVITY_FILTER_KEYS + customCategories.map { it.id }
+
     const val DAYS_LEFT_IN_DEC = 7
     const val TODAY_ISO = "2026-12-24"
 
-    fun get(id: String): CategoryInfo = ALL[id] ?: ALL.getValue("compras")
+    fun get(id: String): CategoryInfo = ALL[id] ?: customMap[id] ?: ALL.getValue("compras")
 }
+
+@JsonClass(generateAdapter = true)
+data class CustomCategory(
+    val id: String,
+    val label: String,
+    val colorHex: Long = 0xFF6366F1L,
+    val isIncome: Boolean = false,
+    val iconName: String = "bag"
+)
+
+@JsonClass(generateAdapter = true)
+data class RecurringRule(
+    val id: String,
+    val title: String,
+    val isIncome: Boolean = false,
+    val amount: Double = 0.0, // USD base
+    val categoryId: String = "hogar",
+    val account: String = "Débito •• 4821",
+    val dayOfMonth: Int = 1, // 1..31
+    val lastAppliedMonth: String = "", // e.g. "2026-12"
+    val active: Boolean = true,
+    val note: String = ""
+)
 
 @JsonClass(generateAdapter = true)
 data class CustomSavingsFund(
@@ -73,7 +122,14 @@ data class AccountsState(
     val invested: Double = 26179.50,
     val savingsName: String = "Ahorros",
     val investedName: String = "Invertido",
-    val customSavingsFunds: List<CustomSavingsFund> = emptyList()
+    val customSavingsFunds: List<CustomSavingsFund> = emptyList(),
+    val splitByCurrency: Boolean = false,
+    val everydayPen: Double = 0.0,
+    val everydayUsd: Double = 0.0,
+    val savingsPen: Double = 0.0,
+    val savingsUsd: Double = 0.0,
+    val investedPen: Double = 0.0,
+    val investedUsd: Double = 0.0
 )
 
 @JsonClass(generateAdapter = true)
@@ -239,6 +295,7 @@ data class MoMoneyState(
     val cardTab: String = "debit", // "debit" | "credit"
     val cardFrozen: Boolean = false,
     val cardRevealed: Boolean = false,
+    val debitWallet: String = "yape", // "yape" | "plin"
     val activeCreditCardIdx: Int = 0,
     val creditCards: List<CreditCardItem> = defaultCreditCards(),
     val goals: List<GoalItem> = defaultGoals(),
@@ -251,6 +308,8 @@ data class MoMoneyState(
     val widgetCategory: String = "comida",
     val widgetMethod: String = "Yape",
     val widgetConcept: String = "",
+    val customCategories: List<CustomCategory> = emptyList(),
+    val recurringRules: List<RecurringRule> = emptyList(),
     val darkMode: Boolean = false,
     val userProfile: UserProfile = UserProfile(),
     val schemaVersion: Int = MoMoneyStateMigration.CURRENT_SCHEMA_VERSION

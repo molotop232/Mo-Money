@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.example.data.AppScreen
 import com.example.data.MoMoneyCalculations
 import com.example.ui.ActiveSheet
@@ -114,7 +117,9 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
-        MoMoneyAlertNotifier.schedulePeriodicCheck(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            MoMoneyAlertNotifier.schedulePeriodicCheck(applicationContext)
+        }
         handleWidgetLaunchIntent(intent)
         setContent {
             val appState by viewModel.state.collectAsStateWithLifecycle()
@@ -343,7 +348,11 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                                 onTxClick = { id -> vm.openSheet(ActiveSheet.TransactionDetail(id)) },
                                 onInvestedClick = { vm.showToast("Portafolio Invertido: +11.4% anual") },
                                 onEditAccounts = { vm.openSheet(ActiveSheet.EditAccounts) },
-                                onTransferAccounts = { vm.openSheet(ActiveSheet.TransferAccounts()) }
+                                onTransferAccounts = { vm.openSheet(ActiveSheet.TransferAccounts()) },
+                                onConfirmRecurring = vm::confirmRecurringRule,
+                                onSkipRecurring = vm::skipRecurringRuleForMonth,
+                                onManageRecurring = { vm.openSheet(ActiveSheet.ManageRecurring) },
+                                onBatchImportReceipts = { uris -> vm.openSheet(ActiveSheet.BatchReceiptImport(uris)) }
                             )
                             AppScreen.BUDGETS -> BudgetsScreen(
                                 state = state,
@@ -387,6 +396,7 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                                 onTabChange = vm::setCardTab,
                                 onToggleDebitReveal = vm::toggleDebitReveal,
                                 onToggleDebitFreeze = vm::toggleDebitFreeze,
+                                onDebitWalletChange = vm::setDebitWallet,
                                 onSelectCreditCard = vm::selectCreditCard,
                                 onToggleCreditReveal = vm::toggleCreditReveal,
                                 onToggleCreditFreeze = vm::toggleCreditFreeze,
@@ -423,7 +433,9 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                                 state = state,
                                 onRangeChange = vm::setExportRange,
                                 onExportExcel = { vm.exportExcel(context) },
-                                onExportCsv = { kind -> vm.exportCsv(context, kind) }
+                                onExportCsv = { kind -> vm.exportCsv(context, kind) },
+                                onExportPdf = { vm.exportVisualPdf(context) },
+                                onExportImage = { vm.exportVisualImage(context) }
                             )
                             AppScreen.WIDGET -> WidgetScreen(
                                 state = state,
@@ -487,6 +499,7 @@ private fun MoMoneyApp(vm: MoMoneyViewModel) {
                 currentScreen = state.currentScreen,
                 onSelectScreen = vm::navigate,
                 onQuickAddClick = { vm.openSheet(ActiveSheet.QuickAddTransaction()) },
+                onOpenMenu = { vm.openSheet(ActiveSheet.NavigationMenu) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .widthIn(max = 600.dp)

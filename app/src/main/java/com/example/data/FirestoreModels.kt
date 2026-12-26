@@ -22,6 +22,15 @@ data class UserConfigDoc(
     val savingsName: String = "Ahorros",
     val investedName: String = "Invertido",
     val customSavingsFunds: List<Map<String, Any>> = emptyList(),
+    val splitByCurrency: Boolean = false,
+    val everydayPen: Double = 0.0,
+    val everydayUsd: Double = 0.0,
+    val savingsPen: Double = 0.0,
+    val savingsUsd: Double = 0.0,
+    val investedPen: Double = 0.0,
+    val investedUsd: Double = 0.0,
+    val customCategories: List<Map<String, Any>> = emptyList(),
+    val recurringRules: List<Map<String, Any>> = emptyList(),
     val sankeyAhorro: Double = 1100.0,
     val sankeyInvested: Double = 600.0,
     val budgetLimits: Map<String, Double> = defaultBudgetLimits(),
@@ -31,6 +40,7 @@ data class UserConfigDoc(
     val whatIfStopGym: Boolean = false,
     val whatIfNoStudioWork: Boolean = false,
     val debitFrozen: Boolean = false,
+    val debitWallet: String = "yape",
     val schemaVersion: Int = MoMoneyStateMigration.CURRENT_SCHEMA_VERSION,
     val userProfile: Map<String, Any>? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -297,20 +307,57 @@ object FirestoreMappers {
         "customSavingsFunds" to state.accounts.customSavingsFunds.take(20).map { f ->
             mapOf("id" to f.id.take(50), "name" to f.name.take(50), "amount" to f.amount.coerceAtLeast(0.0))
         },
+        "splitByCurrency" to state.accounts.splitByCurrency,
+        "everydayPen" to state.accounts.everydayPen.coerceAtLeast(0.0),
+        "everydayUsd" to state.accounts.everydayUsd.coerceAtLeast(0.0),
+        "savingsPen" to state.accounts.savingsPen.coerceAtLeast(0.0),
+        "savingsUsd" to state.accounts.savingsUsd.coerceAtLeast(0.0),
+        "investedPen" to state.accounts.investedPen.coerceAtLeast(0.0),
+        "investedUsd" to state.accounts.investedUsd.coerceAtLeast(0.0),
+        "customCategories" to customCategoriesToMaps(state.customCategories),
+        "recurringRules" to recurringRulesToMaps(state.recurringRules),
         "sankeyAhorro" to state.sankeyAllocations.ahorro.coerceAtLeast(0.0),
         "sankeyInvested" to state.sankeyAllocations.invested.coerceAtLeast(0.0),
-        "budgetLimits" to state.budgetLimits.entries.take(16).associate { it.key to it.value.coerceAtLeast(0.0) },
+        "budgetLimits" to state.budgetLimits.entries.take(30).associate { it.key to it.value.coerceAtLeast(0.0) },
         "worthData" to state.worthData.ifEmpty { defaultWorthData() }.takeLast(60),
         "whatIfFlightsMarch" to state.whatIf.flightsMarch,
         "whatIfTenLessDay" to state.whatIf.tenLessDay,
         "whatIfStopGym" to state.whatIf.stopGym,
         "whatIfNoStudioWork" to state.whatIf.noStudioWork,
         "debitFrozen" to state.cardFrozen,
+        "debitWallet" to if (state.debitWallet == "plin") "plin" else "yape",
         "schemaVersion" to state.schemaVersion.coerceAtLeast(MoMoneyStateMigration.CURRENT_SCHEMA_VERSION),
         "userProfile" to userProfileToMap(state.userProfile),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp()
     )
+
+    fun customCategoriesToMaps(items: List<CustomCategory>): List<Map<String, Any>> =
+        items.take(30).map { c ->
+            mapOf(
+                "id" to c.id.take(40),
+                "label" to c.label.take(40),
+                "colorHex" to c.colorHex,
+                "isIncome" to c.isIncome,
+                "iconName" to c.iconName.take(24)
+            )
+        }
+
+    fun recurringRulesToMaps(items: List<RecurringRule>): List<Map<String, Any>> =
+        items.take(40).map { r ->
+            mapOf(
+                "id" to r.id.take(60),
+                "title" to r.title.take(80),
+                "isIncome" to r.isIncome,
+                "amount" to r.amount.coerceAtLeast(0.0),
+                "categoryId" to r.categoryId.take(40),
+                "account" to r.account.take(60),
+                "dayOfMonth" to r.dayOfMonth.coerceIn(1, 31),
+                "lastAppliedMonth" to r.lastAppliedMonth.take(12),
+                "active" to r.active,
+                "note" to r.note.take(160)
+            )
+        }
 
     fun configUpdateMap(
         displayName: String,
@@ -329,15 +376,25 @@ object FirestoreMappers {
         "customSavingsFunds" to state.accounts.customSavingsFunds.take(20).map { f ->
             mapOf("id" to f.id.take(50), "name" to f.name.take(50), "amount" to f.amount.coerceAtLeast(0.0))
         },
+        "splitByCurrency" to state.accounts.splitByCurrency,
+        "everydayPen" to state.accounts.everydayPen.coerceAtLeast(0.0),
+        "everydayUsd" to state.accounts.everydayUsd.coerceAtLeast(0.0),
+        "savingsPen" to state.accounts.savingsPen.coerceAtLeast(0.0),
+        "savingsUsd" to state.accounts.savingsUsd.coerceAtLeast(0.0),
+        "investedPen" to state.accounts.investedPen.coerceAtLeast(0.0),
+        "investedUsd" to state.accounts.investedUsd.coerceAtLeast(0.0),
+        "customCategories" to customCategoriesToMaps(state.customCategories),
+        "recurringRules" to recurringRulesToMaps(state.recurringRules),
         "sankeyAhorro" to state.sankeyAllocations.ahorro.coerceAtLeast(0.0),
         "sankeyInvested" to state.sankeyAllocations.invested.coerceAtLeast(0.0),
-        "budgetLimits" to state.budgetLimits.entries.take(16).associate { it.key to it.value.coerceAtLeast(0.0) },
+        "budgetLimits" to state.budgetLimits.entries.take(30).associate { it.key to it.value.coerceAtLeast(0.0) },
         "worthData" to state.worthData.ifEmpty { defaultWorthData() }.takeLast(60),
         "whatIfFlightsMarch" to state.whatIf.flightsMarch,
         "whatIfTenLessDay" to state.whatIf.tenLessDay,
         "whatIfStopGym" to state.whatIf.stopGym,
         "whatIfNoStudioWork" to state.whatIf.noStudioWork,
         "debitFrozen" to state.cardFrozen,
+        "debitWallet" to if (state.debitWallet == "plin") "plin" else "yape",
         "schemaVersion" to state.schemaVersion.coerceAtLeast(MoMoneyStateMigration.CURRENT_SCHEMA_VERSION),
         "userProfile" to userProfileToMap(state.userProfile),
         "updatedAt" to FieldValue.serverTimestamp()

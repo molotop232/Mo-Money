@@ -187,6 +187,19 @@ fun MoMoneySheetHost(
                 is ActiveSheet.ProfileSync -> ProfileSyncSheet(state, cloud, vm)
                 is ActiveSheet.Notifications -> NotificationsSheet(state, vm)
                 is ActiveSheet.Settings -> SettingsSheet(state, cloud, widgetSystem, vm)
+                is ActiveSheet.NavigationMenu -> NavigationMenuSheet(
+                    state = state,
+                    onNavigate = { target ->
+                        vm.closeSheet()
+                        vm.navigate(target)
+                    },
+                    onOpenCategories = { vm.openSheet(ActiveSheet.ManageCategories) },
+                    onOpenRecurring = { vm.openSheet(ActiveSheet.ManageRecurring) },
+                    onOpenPcSync = { vm.openSheet(ActiveSheet.ProfileSync) }
+                )
+                is ActiveSheet.ManageCategories -> ManageCategoriesSheet(state, vm)
+                is ActiveSheet.ManageRecurring -> ManageRecurringSheet(state, vm)
+                is ActiveSheet.BatchReceiptImport -> BatchReceiptImportSheet(sheet.uris, state, vm)
                 ActiveSheet.None, ActiveSheet.ConfirmReset -> Unit
             }
         }
@@ -302,19 +315,21 @@ private fun AddEditTransactionSheet(
 
     val cats = when {
         isTransfer -> listOf(existing?.cat ?: "ahorro")
-        isExpense -> MoMoneyCategories.BUDGET_KEYS
-        else -> listOf("salario", "estudio", "prestamo")
+        isExpense -> MoMoneyCategories.expenseKeys(state.customCategories)
+        else -> MoMoneyCategories.incomeKeys(state.customCategories)
     }
     if (!cats.contains(selectedCat)) selectedCat = cats.first()
 
-    val methodOptions = remember(state.creditCards) {
+    val isPlin = state.debitWallet == "plin"
+    val methodOptions = remember(state.creditCards, state.debitWallet) {
         buildList<Triple<String, String, String?>> {
-            add(Triple("Débito (Yape)", "Débito •• 4821", null))
+            add(Triple(if (isPlin) "Débito (Plin)" else "Débito (Yape)", "Débito •• 4821", null))
             state.creditCards.forEach { card ->
                 val typeLabel = if (card.cardType == "debit") "Débito" else "Crédito"
                 add(Triple("••${card.last4}", "$typeLabel •• ${card.last4}", card.id))
             }
             add(Triple("Yape", "Yape", null))
+            add(Triple("Plin", "Plin", null))
             add(Triple("Efectivo", "Efectivo", null))
         }
     }
@@ -1069,66 +1084,145 @@ private fun EditAccountsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
         })
     }
 
+    var splitByCurrency by remember(state.accounts.splitByCurrency) {
+        mutableStateOf(state.accounts.splitByCurrency)
+    }
+    var evPenStr by remember(state.accounts.everydayPen) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.everydayPen))
+    }
+    var evUsdStr by remember(state.accounts.everydayUsd) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.everydayUsd))
+    }
+    var savPenStr by remember(state.accounts.savingsPen) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.savingsPen))
+    }
+    var savUsdStr by remember(state.accounts.savingsUsd) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.savingsUsd))
+    }
+    var invPenStr by remember(state.accounts.investedPen) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.investedPen))
+    }
+    var invUsdStr by remember(state.accounts.investedUsd) {
+        mutableStateOf(String.format(Locale.US, "%.2f", state.accounts.investedUsd))
+    }
+
     Text("Ajustar saldos y fondos", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
     Text(
-        "Edita nombres de fondos, saldos y crea nuevos fondos de ahorro personalizados.",
+        "Edita nombres de fondos, saldos y activa el desglose real en S/ y $ si tienes cuentas en ambas monedas.",
         fontSize = 12.sp,
         color = InkSecondary
     )
 
-    Text("Saldo diario (efectivo / débito)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-    SheetInputField(
-        value = everydayStr,
-        onValueChange = { everydayStr = it },
-        placeholder = "0.00",
-        modifier = Modifier.testTag("edit_accounts_everyday_input"),
-        keyboardType = KeyboardType.Decimal,
-        prefix = sym,
-        bigText = true
-    )
-
-    Spacer(Modifier.height(4.dp))
-    Text("Fondo de ahorro", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceChip)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        SheetInputField(
-            value = savingsName,
-            onValueChange = { savingsName = it },
-            placeholder = "Nombre (ej. Ahorros)",
-            modifier = Modifier.weight(1.1f).testTag("edit_accounts_savings_name_input")
-        )
-        SheetInputField(
-            value = savingsStr,
-            onValueChange = { savingsStr = it },
-            placeholder = "0.00",
-            modifier = Modifier.weight(0.9f).testTag("edit_accounts_savings_input"),
-            keyboardType = KeyboardType.Decimal,
-            prefix = sym
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Separar saldos reales en S/ y $", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+            Text(
+                "Total convertido con TC S/ ${String.format(Locale.US, "%.2f", state.exchangeRate)}",
+                fontSize = 10.5.sp,
+                color = InkSecondary
+            )
+        }
+        androidx.compose.material3.Switch(
+            checked = splitByCurrency,
+            onCheckedChange = { enabled ->
+                splitByCurrency = enabled
+                if (enabled && state.accounts.everydayPen == 0.0 && state.accounts.everydayUsd == 0.0) {
+                    if (state.currency == "PEN") {
+                        evPenStr = everydayStr
+                        savPenStr = savingsStr
+                        invPenStr = investedStr
+                    } else {
+                        evUsdStr = everydayStr
+                        savUsdStr = savingsStr
+                        invUsdStr = investedStr
+                    }
+                }
+            },
+            modifier = Modifier.testTag("edit_accounts_split_switch")
         )
     }
 
-    Spacer(Modifier.height(4.dp))
-    Text("Fondo de inversión", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    if (splitByCurrency) {
+        Text("Saldo diario (S/ y $)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetInputField(evPenStr, { evPenStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "S/")
+            SheetInputField(evUsdStr, { evUsdStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "$")
+        }
+        Text("Fondo de ahorro", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        SheetInputField(savingsName, { savingsName = it }, "Nombre (ej. Ahorros)")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetInputField(savPenStr, { savPenStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "S/")
+            SheetInputField(savUsdStr, { savUsdStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "$")
+        }
+        Text("Fondo de inversión", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        SheetInputField(investedName, { investedName = it }, "Nombre (ej. Invertido)")
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SheetInputField(invPenStr, { invPenStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "S/")
+            SheetInputField(invUsdStr, { invUsdStr = it }, "0.00", Modifier.weight(1f), KeyboardType.Decimal, "$")
+        }
+    } else {
+        Text("Saldo diario (efectivo / débito)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
         SheetInputField(
-            value = investedName,
-            onValueChange = { investedName = it },
-            placeholder = "Nombre (ej. Invertido)",
-            modifier = Modifier.weight(1.1f).testTag("edit_accounts_invested_name_input")
-        )
-        SheetInputField(
-            value = investedStr,
-            onValueChange = { investedStr = it },
+            value = everydayStr,
+            onValueChange = { everydayStr = it },
             placeholder = "0.00",
-            modifier = Modifier.weight(0.9f).testTag("edit_accounts_invested_input"),
+            modifier = Modifier.testTag("edit_accounts_everyday_input"),
             keyboardType = KeyboardType.Decimal,
-            prefix = sym
+            prefix = sym,
+            bigText = true
         )
+
+        Spacer(Modifier.height(4.dp))
+        Text("Fondo de ahorro", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SheetInputField(
+                value = savingsName,
+                onValueChange = { savingsName = it },
+                placeholder = "Nombre (ej. Ahorros)",
+                modifier = Modifier.weight(1.1f).testTag("edit_accounts_savings_name_input")
+            )
+            SheetInputField(
+                value = savingsStr,
+                onValueChange = { savingsStr = it },
+                placeholder = "0.00",
+                modifier = Modifier.weight(0.9f).testTag("edit_accounts_savings_input"),
+                keyboardType = KeyboardType.Decimal,
+                prefix = sym
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text("Fondo de inversión", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = InkSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SheetInputField(
+                value = investedName,
+                onValueChange = { investedName = it },
+                placeholder = "Nombre (ej. Invertido)",
+                modifier = Modifier.weight(1.1f).testTag("edit_accounts_invested_name_input")
+            )
+            SheetInputField(
+                value = investedStr,
+                onValueChange = { investedStr = it },
+                placeholder = "0.00",
+                modifier = Modifier.weight(0.9f).testTag("edit_accounts_invested_input"),
+                keyboardType = KeyboardType.Decimal,
+                prefix = sym
+            )
+        }
     }
 
     if (customFunds.isNotEmpty()) {
@@ -1206,12 +1300,6 @@ private fun EditAccountsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
     }
 
     PrimarySheetButton("Guardar saldos y cuentas", modifier = Modifier.testTag("save_accounts_btn")) {
-        val ev = everydayStr.replace(',', '.').toDoubleOrNull()
-            ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.everyday)
-        val sav = savingsStr.replace(',', '.').toDoubleOrNull()
-            ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.savings)
-        val inv = investedStr.replace(',', '.').toDoubleOrNull()
-            ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.invested)
         val funds = customFunds.map { (fId, fName, fAmt) ->
             val amtDisplay = fAmt.replace(',', '.').toDoubleOrNull() ?: 0.0
             val amtUsd = max(0.0, MoMoneyCalculations.toBaseUSD(state, amtDisplay))
@@ -1221,7 +1309,23 @@ private fun EditAccountsSheet(state: MoMoneyState, vm: MoMoneyViewModel) {
                 amount = amtUsd
             )
         }
-        vm.updateAccountsCustom(ev, sav, inv, savingsName, investedName, funds)
+        if (splitByCurrency) {
+            val evPen = evPenStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.everydayPen
+            val evUsd = evUsdStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.everydayUsd
+            val savPen = savPenStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.savingsPen
+            val savUsd = savUsdStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.savingsUsd
+            val invPen = invPenStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.investedPen
+            val invUsd = invUsdStr.replace(',', '.').toDoubleOrNull() ?: state.accounts.investedUsd
+            vm.updateAccountsSplit(true, evPen, evUsd, savPen, savUsd, invPen, invUsd, savingsName, investedName, funds)
+        } else {
+            val ev = everydayStr.replace(',', '.').toDoubleOrNull()
+                ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.everyday)
+            val sav = savingsStr.replace(',', '.').toDoubleOrNull()
+                ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.savings)
+            val inv = investedStr.replace(',', '.').toDoubleOrNull()
+                ?: MoMoneyCalculations.toDisplayAmount(state, state.accounts.invested)
+            vm.updateAccountsCustom(ev, sav, inv, savingsName, investedName, funds)
+        }
     }
 }
 

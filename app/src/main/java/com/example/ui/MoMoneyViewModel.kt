@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
@@ -134,6 +135,10 @@ sealed interface ActiveSheet {
     data object Notifications : ActiveSheet
     data object Settings : ActiveSheet
     data object ConfirmReset : ActiveSheet
+    data object NavigationMenu : ActiveSheet
+    data object ManageCategories : ActiveSheet
+    data object ManageRecurring : ActiveSheet
+    data class BatchReceiptImport(val uris: List<Uri>) : ActiveSheet
 }
 
 class MoMoneyViewModel(application: Application) : AndroidViewModel(application) {
@@ -160,15 +165,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
-    private val _widgetSystem = MutableStateFlow(
-        WidgetSystemState(
-            notifEnabled = repository.isNotifWidgetEnabled(),
-            lockScreenPublic = repository.isNotifLockScreenPublic(),
-            placedWidgetsCount = MoMoneyWidgetBridge.countPlacedWidgets(application),
-            hasPermission = MoMoneyWidgetBridge.hasNotificationPermission(application),
-            pinSupported = MoMoneyWidgetBridge.isPinSupported(application)
-        )
-    )
+    private val _widgetSystem = MutableStateFlow(WidgetSystemState())
     val widgetSystem: StateFlow<WidgetSystemState> = _widgetSystem.asStateFlow()
 
     private val _updateManifestUrl = MutableStateFlow(repository.getUpdateManifestUrl())
@@ -213,6 +210,7 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
         authListener = listener
         firebaseAuth.addAuthStateListener(listener)
+        refreshWidgetSystemStatus()
         if (_updateManifestUrl.value.isNotBlank()) {
             checkForUpdates(silent = true)
         }
@@ -286,17 +284,22 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val bootstrapJob = viewModelScope.launch {
-            repository.saveActiveUid(uid)
-            // Load per-user local cache immediately so returning users never see another user's or demo data
-            val loaded = repository.load(uid).copy(darkMode = repository.loadDarkModePreference())
+            val loadedPair = withContext(Dispatchers.IO) {
+                repository.saveActiveUid(uid)
+                val loaded = repository.load(uid).copy(darkMode = repository.loadDarkModePreference())
+                loaded to repository.getExternalRevision()
+            }
+            val loaded = loadedPair.first
             val cached = pendingLaunchScreen?.let { target ->
                 pendingLaunchScreen = null
                 loaded.copy(screen = target.name)
             } ?: loaded
             _state.value = cached
-            lastExternalRevision = repository.getExternalRevision()
-            MoMoneyWidgetBridge.refreshAll(getApplication(), cached)
-            MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), cached)
+            lastExternalRevision = loadedPair.second
+            viewModelScope.launch(Dispatchers.IO) {
+                MoMoneyWidgetBridge.refreshAll(getApplication(), cached)
+                MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), cached)
+            }
             refreshWidgetSystemStatus()
 
             val hasRemote = cloudRepo.hasRemoteConfig(uid)
@@ -356,8 +359,39 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                                 val name = m["name"] as? String ?: return@mapNotNull null
                                 val amt = (m["amount"] as? Number)?.toDouble()?.coerceAtLeast(0.0) ?: 0.0
                                 com.example.data.CustomSavingsFund(id = id, name = name, amount = amt)
-                            }
+                            },
+                            splitByCurrency = cfg.splitByCurrency,
+                            everydayPen = cfg.everydayPen.coerceAtLeast(0.0),
+                            everydayUsd = cfg.everydayUsd.coerceAtLeast(0.0),
+                            savingsPen = cfg.savingsPen.coerceAtLeast(0.0),
+                            savingsUsd = cfg.savingsUsd.coerceAtLeast(0.0),
+                            investedPen = cfg.investedPen.coerceAtLeast(0.0),
+                            investedUsd = cfg.investedUsd.coerceAtLeast(0.0)
                         ),
+                        customCategories = cfg.customCategories.mapNotNull { m ->
+                            val id = m["id"] as? String ?: return@mapNotNull null
+                            val label = m["label"] as? String ?: return@mapNotNull null
+                            val colorHex = (m["colorHex"] as? Number)?.toLong() ?: 0xFF6366F1L
+                            val isIncome = (m["isIncome"] as? Boolean) ?: false
+                            val iconName = (m["iconName"] as? String) ?: if (isIncome) "wallet" else "bag"
+                            com.example.data.CustomCategory(id, label, colorHex, isIncome, iconName)
+                        },
+                        recurringRules = cfg.recurringRules.mapNotNull { m ->
+                            val id = m["id"] as? String ?: return@mapNotNull null
+                            val title = m["title"] as? String ?: return@mapNotNull null
+                            com.example.data.RecurringRule(
+                                id = id,
+                                title = title,
+                                isIncome = (m["isIncome"] as? Boolean) ?: false,
+                                amount = (m["amount"] as? Number)?.toDouble()?.coerceAtLeast(0.0) ?: 0.0,
+                                categoryId = (m["categoryId"] as? String) ?: "hogar",
+                                account = (m["account"] as? String) ?: "Débito •• 4821",
+                                dayOfMonth = (m["dayOfMonth"] as? Number)?.toInt()?.coerceIn(1, 31) ?: 1,
+                                lastAppliedMonth = (m["lastAppliedMonth"] as? String) ?: "",
+                                active = (m["active"] as? Boolean) ?: true,
+                                note = (m["note"] as? String) ?: ""
+                            )
+                        },
                         sankeyAllocations = current.sankeyAllocations.copy(
                             ahorro = cfg.sankeyAhorro.coerceAtLeast(0.0),
                             invested = cfg.sankeyInvested.coerceAtLeast(0.0)
@@ -371,49 +405,51 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                             noStudioWork = cfg.whatIfNoStudioWork
                         ),
                         cardFrozen = cfg.debitFrozen,
+                        debitWallet = if (cfg.debitWallet == "plin") "plin" else "yape",
                         schemaVersion = maxOf(current.schemaVersion, cfg.schemaVersion),
                         userProfile = com.example.data.FirestoreMappers.userProfileFromMap(cfg.userProfile, current.userProfile)
                     )
                     val migrated = MoMoneyStateMigration.migrateState(next)
-                    repository.save(migrated, uid)
                     migrated
                 }
-                MoMoneyWidgetBridge.refreshAll(getApplication(), _state.value)
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.save(snap, uid)
+                    MoMoneyWidgetBridge.refreshAll(getApplication(), snap)
+                }
                 markSynced()
             }
         }
         syncJobs += viewModelScope.launch {
             cloudRepo.observeTransactions(uid).collect { remoteTxs ->
                 val mapped = remoteTxs.map { it.toModel() }
-                _state.update { current ->
-                    val next = current.copy(transactions = mapped)
-                    repository.save(next, uid)
-                    next
+                _state.update { current -> current.copy(transactions = mapped) }
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.save(snap, uid)
+                    MoMoneyWidgetBridge.refreshAll(getApplication(), snap)
+                    MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), snap)
                 }
-                MoMoneyWidgetBridge.refreshAll(getApplication(), _state.value)
-                MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), _state.value)
                 markSynced()
             }
         }
         syncJobs += viewModelScope.launch {
             cloudRepo.observeGoals(uid).collect { remoteGoals ->
                 val mapped = remoteGoals.map { it.toModel() }
-                _state.update { current ->
-                    val next = current.copy(goals = mapped)
-                    repository.save(next, uid)
-                    next
-                }
+                _state.update { current -> current.copy(goals = mapped) }
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) { repository.save(snap, uid) }
             }
         }
         syncJobs += viewModelScope.launch {
             cloudRepo.observeLoans(uid).collect { remoteLoans ->
                 val mapped = remoteLoans.map { it.toModel() }
-                _state.update { current ->
-                    val next = current.copy(loans = mapped)
-                    repository.save(next, uid)
-                    next
+                _state.update { current -> current.copy(loans = mapped) }
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.save(snap, uid)
+                    MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), snap)
                 }
-                MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), _state.value)
             }
         }
         syncJobs += viewModelScope.launch {
@@ -422,22 +458,22 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
                     val byId = current.creditCards.associateBy { it.id }
                     val mapped = remoteCards.map { it.toModel(byId[it.id]) }
                     val safeIdx = if (mapped.isEmpty()) 0 else current.activeCreditCardIdx.coerceIn(0, mapped.lastIndex)
-                    val next = current.copy(creditCards = mapped, activeCreditCardIdx = safeIdx)
-                    repository.save(next, uid)
-                    next
+                    current.copy(creditCards = mapped, activeCreditCardIdx = safeIdx)
                 }
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) { repository.save(snap, uid) }
             }
         }
         syncJobs += viewModelScope.launch {
             cloudRepo.observeSubscriptions(uid).collect { remoteSubs ->
                 val mapped = remoteSubs.map { it.toModel() }
-                _state.update { current ->
-                    val next = current.copy(subscriptions = mapped)
-                    repository.save(next, uid)
-                    next
+                _state.update { current -> current.copy(subscriptions = mapped) }
+                val snap = _state.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    repository.save(snap, uid)
+                    MoMoneyWidgetBridge.refreshAll(getApplication(), snap)
+                    MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), snap)
                 }
-                MoMoneyWidgetBridge.refreshAll(getApplication(), _state.value)
-                MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), _state.value)
             }
         }
     }
@@ -926,6 +962,233 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
         showToast("Cuentas y fondos actualizados")
     }
 
+    fun updateAccountsSplit(
+        splitByCurrency: Boolean,
+        evPen: Double, evUsd: Double,
+        savPen: Double, savUsd: Double,
+        invPen: Double, invUsd: Double,
+        savingsName: String,
+        investedName: String,
+        customFunds: List<com.example.data.CustomSavingsFund>
+    ) {
+        val current = _state.value
+        val rate = current.exchangeRate.coerceIn(0.5, 20.0)
+        val everydayTotalUsd = max(0.0, evUsd) + max(0.0, evPen) / rate
+        val savingsTotalUsd = max(0.0, savUsd) + max(0.0, savPen) / rate
+        val investedTotalUsd = max(0.0, invUsd) + max(0.0, invPen) / rate
+        val customTotal = customFunds.sumOf { it.amount }
+        updateAndPersist(syncConfig = true) { st ->
+            val newWorth = recomputeWorthTail(st.worthData, everydayTotalUsd, savingsTotalUsd, investedTotalUsd, customTotal)
+            st.copy(
+                accounts = st.accounts.copy(
+                    everyday = everydayTotalUsd,
+                    savings = savingsTotalUsd,
+                    invested = investedTotalUsd,
+                    savingsName = savingsName.trim().ifEmpty { "Ahorros" },
+                    investedName = investedName.trim().ifEmpty { "Invertido" },
+                    customSavingsFunds = customFunds,
+                    splitByCurrency = splitByCurrency,
+                    everydayPen = max(0.0, evPen),
+                    everydayUsd = max(0.0, evUsd),
+                    savingsPen = max(0.0, savPen),
+                    savingsUsd = max(0.0, savUsd),
+                    investedPen = max(0.0, invPen),
+                    investedUsd = max(0.0, invUsd)
+                ),
+                worthData = newWorth
+            )
+        }
+        closeSheet()
+        showToast("Saldos en S/ y $ actualizados")
+    }
+
+    // Custom categories CRUD
+    fun addCustomCategory(label: String, isIncome: Boolean, colorHex: Long, budgetDisplay: Double = 0.0) {
+        val clean = label.trim().take(28)
+        if (clean.isEmpty()) {
+            showToast("Escribe un nombre para la categoría")
+            return
+        }
+        val slug = clean.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "cat" }
+        val id = "c_${slug}_${(System.currentTimeMillis() % 10000)}"
+        val current = _state.value
+        val limitUsd = if (!isIncome && budgetDisplay > 0.0) MoMoneyCalculations.toBaseUSD(current, budgetDisplay) else 0.0
+        val newCat = com.example.data.CustomCategory(
+            id = id,
+            label = clean,
+            colorHex = colorHex,
+            isIncome = isIncome,
+            iconName = if (isIncome) "wallet" else "bag"
+        )
+        updateAndPersist(syncConfig = true) { st ->
+            val updatedCats = st.customCategories + newCat
+            MoMoneyCategories.syncCustom(updatedCats)
+            val updatedBudgets = if (!isIncome && limitUsd > 0.0) st.budgetLimits + (id to limitUsd) else st.budgetLimits
+            st.copy(customCategories = updatedCats, budgetLimits = updatedBudgets)
+        }
+        showToast("Categoría \"$clean\" creada")
+    }
+
+    fun deleteCustomCategory(categoryId: String) {
+        updateAndPersist(syncConfig = true) { st ->
+            val updatedCats = st.customCategories.filterNot { it.id == categoryId }
+            MoMoneyCategories.syncCustom(updatedCats)
+            val updatedBudgets = st.budgetLimits - categoryId
+            st.copy(customCategories = updatedCats, budgetLimits = updatedBudgets)
+        }
+        showToast("Categoría eliminada")
+    }
+
+    // Recurring income/expense rules CRUD + 1-tap confirm/skip
+    fun upsertRecurringRule(
+        ruleId: String?,
+        title: String,
+        isIncome: Boolean,
+        displayAmount: Double,
+        categoryId: String,
+        account: String,
+        dayOfMonth: Int,
+        note: String = ""
+    ) {
+        val cleanTitle = title.trim().take(60)
+        if (cleanTitle.isEmpty() || displayAmount <= 0.0) {
+            showToast("Completa el nombre y un monto mayor a 0")
+            return
+        }
+        val current = _state.value
+        val usdAmt = MoMoneyCalculations.toBaseUSD(current, displayAmount)
+        val safeDay = dayOfMonth.coerceIn(1, 31)
+        val id = ruleId ?: "rec-${System.currentTimeMillis()}"
+        updateAndPersist(syncConfig = true) { st ->
+            val existing = st.recurringRules.firstOrNull { it.id == id }
+            val updated = com.example.data.RecurringRule(
+                id = id,
+                title = cleanTitle,
+                isIncome = isIncome,
+                amount = usdAmt,
+                categoryId = categoryId.ifBlank { if (isIncome) "salario" else "hogar" },
+                account = account.ifBlank { "Débito •• 4821" },
+                dayOfMonth = safeDay,
+                lastAppliedMonth = existing?.lastAppliedMonth ?: "",
+                active = existing?.active ?: true,
+                note = note.trim().take(120)
+            )
+            val list = if (existing == null) st.recurringRules + updated
+            else st.recurringRules.map { if (it.id == id) updated else it }
+            st.copy(recurringRules = list)
+        }
+        showToast(if (ruleId == null) "Regla fija guardada" else "Regla fija actualizada")
+    }
+
+    fun toggleRecurringRuleActive(ruleId: String) {
+        updateAndPersist(syncConfig = true) { st ->
+            st.copy(recurringRules = st.recurringRules.map { if (it.id == ruleId) it.copy(active = !it.active) else it })
+        }
+    }
+
+    fun deleteRecurringRule(ruleId: String) {
+        updateAndPersist(syncConfig = true) { st ->
+            st.copy(recurringRules = st.recurringRules.filterNot { it.id == ruleId })
+        }
+        showToast("Regla fija eliminada")
+    }
+
+    fun confirmRecurringRule(ruleId: String) {
+        val current = _state.value
+        val rule = current.recurringRules.firstOrNull { it.id == ruleId } ?: return
+        val ym = MoMoneyCalculations.currentYearMonth()
+        val signedAmt = if (rule.isIncome) abs(rule.amount) else -abs(rule.amount)
+        val newTx = TransactionItem(
+            id = System.currentTimeMillis(),
+            name = rule.title,
+            cat = rule.categoryId,
+            dateISO = MoMoneyCalculations.todayIso(),
+            time = nowTimeLabel(),
+            amount = signedAmt,
+            account = rule.account,
+            txType = if (rule.isIncome) "income" else "expense",
+            notes = rule.note.ifBlank { "Registro automático confirmado" }
+        )
+        updateAndPersist(syncConfig = true) { st ->
+            val newEveryday = max(0.0, st.accounts.everyday + signedAmt)
+            val customTotal = st.accounts.customSavingsFunds.sumOf { it.amount }
+            st.copy(
+                transactions = listOf(newTx) + st.transactions,
+                accounts = st.accounts.copy(everyday = newEveryday),
+                worthData = recomputeWorthTail(st.worthData, newEveryday, st.accounts.savings, st.accounts.invested, customTotal),
+                recurringRules = st.recurringRules.map {
+                    if (it.id == ruleId) it.copy(lastAppliedMonth = ym) else it
+                }
+            )
+        }
+        mirrorCloud { cloudRepo.upsertTransaction(newTx) }
+        showToast("Registrado: ${rule.title}")
+    }
+
+    fun skipRecurringRuleForMonth(ruleId: String) {
+        val ym = MoMoneyCalculations.currentYearMonth()
+        updateAndPersist(syncConfig = true) { st ->
+            st.copy(
+                recurringRules = st.recurringRules.map {
+                    if (it.id == ruleId) it.copy(lastAppliedMonth = ym) else it
+                }
+            )
+        }
+        showToast("Omitido por este mes")
+    }
+
+    fun saveBatchParsedMovements(items: List<ParsedMovementResult>) {
+        if (items.isEmpty()) return
+        val current = _state.value
+        val now = System.currentTimeMillis()
+        val timeLabel = nowTimeLabel()
+        val newTxs = items.mapIndexed { idx, p ->
+            val usdAmt = MoMoneyCalculations.toBaseUSD(current, abs(p.amountDisplay))
+            val signed = if (p.isExpense) -usdAmt else usdAmt
+            val accountLabel = when {
+                p.accountHint.contains("yape", ignoreCase = true) -> "Yape"
+                p.accountHint.contains("plin", ignoreCase = true) -> "Plin"
+                p.accountHint.contains("crédito", ignoreCase = true) || p.accountHint.contains("credito", ignoreCase = true) -> "Crédito •• 9042"
+                p.accountHint.contains("efectivo", ignoreCase = true) -> "Efectivo"
+                else -> "Débito •• 4821"
+            }
+            TransactionItem(
+                id = now + idx,
+                name = p.concept.trim().ifEmpty { "Pago Yape/Plin" },
+                cat = p.categoryId.ifBlank { if (p.isExpense) "comida" else "estudio" },
+                dateISO = p.dateISO.ifBlank { MoMoneyCalculations.todayIso() },
+                time = timeLabel,
+                amount = signed,
+                account = accountLabel,
+                txType = if (p.isExpense) "expense" else "income",
+                notes = p.notes.ifBlank { "Importado en lote" }
+            )
+        }
+        val netDelta = newTxs.sumOf { it.amount }
+        updateAndPersist(syncConfig = true) { st ->
+            val newEveryday = max(0.0, st.accounts.everyday + netDelta)
+            val customTotal = st.accounts.customSavingsFunds.sumOf { it.amount }
+            st.copy(
+                transactions = newTxs + st.transactions,
+                accounts = st.accounts.copy(everyday = newEveryday),
+                worthData = recomputeWorthTail(st.worthData, newEveryday, st.accounts.savings, st.accounts.invested, customTotal)
+            )
+        }
+        newTxs.forEach { tx -> mirrorCloud { cloudRepo.upsertTransaction(tx) } }
+        closeSheet()
+        showToast("${newTxs.size} movimientos importados correctamente")
+    }
+
+    fun exportVisualPdf(context: Context) {
+        val ok = com.example.data.VisualReportHelper.exportMonthlyPdf(context, _state.value)
+        showToast(if (ok) "Reporte PDF listo para compartir" else "No se pudo generar el PDF")
+    }
+
+    fun exportVisualImage(context: Context) {
+        val ok = com.example.data.VisualReportHelper.exportSummaryImagePng(context, _state.value)
+        showToast(if (ok) "Imagen resumen lista para compartir" else "No se pudo generar la imagen")
+    }
+
     fun transferBetweenAccounts(
         fromKey: String,
         toKey: String,
@@ -1287,6 +1550,17 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDebitFreeze() {
         updateAndPersist(syncConfig = true) { it.copy(cardFrozen = !it.cardFrozen) }
         showToast(if (_state.value.cardFrozen) "Tarjeta congelada" else "Tarjeta activa")
+    }
+
+    fun setDebitWallet(wallet: String) {
+        val normalized = if (wallet == "plin") "plin" else "yape"
+        if (_state.value.debitWallet == normalized) return
+        val label = if (normalized == "plin") "Plin" else "Yape"
+        updateAndPersist(syncConfig = true) { st ->
+            val updatedWidgetMethod = if (st.widgetMethod == "Yape" || st.widgetMethod == "Plin" || st.widgetMethod.isBlank()) label else st.widgetMethod
+            st.copy(debitWallet = normalized, widgetMethod = updatedWidgetMethod)
+        }
+        showToast("Débito vinculado a $label")
     }
 
     fun selectCreditCard(idx: Int) {
@@ -2214,13 +2488,16 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     // Native Home/Lock Screen Widgets & Persistent Notification Bar Widget
     fun refreshWidgetSystemStatus() {
         val ctx = getApplication<Application>()
-        _widgetSystem.value = WidgetSystemState(
-            notifEnabled = repository.isNotifWidgetEnabled(),
-            lockScreenPublic = repository.isNotifLockScreenPublic(),
-            placedWidgetsCount = MoMoneyWidgetBridge.countPlacedWidgets(ctx),
-            hasPermission = MoMoneyWidgetBridge.hasNotificationPermission(ctx),
-            pinSupported = MoMoneyWidgetBridge.isPinSupported(ctx)
-        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val next = WidgetSystemState(
+                notifEnabled = repository.isNotifWidgetEnabled(),
+                lockScreenPublic = repository.isNotifLockScreenPublic(),
+                placedWidgetsCount = MoMoneyWidgetBridge.countPlacedWidgets(ctx),
+                hasPermission = MoMoneyWidgetBridge.hasNotificationPermission(ctx),
+                pinSupported = MoMoneyWidgetBridge.isPinSupported(ctx)
+            )
+            _widgetSystem.value = next
+        }
     }
 
     fun setNotifWidgetEnabled(enabled: Boolean) {
@@ -2258,31 +2535,46 @@ class MoMoneyViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun syncExternalWidgetTransactions() {
-        val rev = repository.getExternalRevision()
-        val pendingTxIds = repository.getPendingCloudTxIds()
-        val pendingCardIds = repository.getPendingCloudCardIds()
-        val uid = _cloud.value.user.uid.takeIf { it.isNotBlank() } ?: repository.loadActiveUid()
-        if (rev != lastExternalRevision || pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty()) {
-            lastExternalRevision = rev
-            val reloaded = repository.load(uid).copy(darkMode = repository.loadDarkModePreference())
-            _state.value = reloaded
-            if (_cloud.value.user.isSignedIn && (pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty())) {
-                val pendingTxSet = pendingTxIds.mapNotNull { it.toLongOrNull() }.toSet()
-                val newTxs = reloaded.transactions.filter { it.id in pendingTxSet }
-                newTxs.forEach { tx -> mirrorCloud { cloudRepo.upsertTransaction(tx) } }
-                val touchedCards = reloaded.creditCards.filter { it.id in pendingCardIds }
-                touchedCards.forEach { card -> mirrorCloud { cloudRepo.upsertCreditCard(card) } }
-                syncConfigIfSignedIn(reloaded)
-                repository.clearPendingCloudTxIds()
-                repository.clearPendingCloudCardIds()
-            } else if (pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty()) {
-                repository.clearPendingCloudTxIds()
-                repository.clearPendingCloudCardIds()
+        val ctx = getApplication<Application>()
+        val isSignedIn = _cloud.value.user.isSignedIn
+        val cloudUid = _cloud.value.user.uid.takeIf { it.isNotBlank() }
+        viewModelScope.launch(Dispatchers.IO) {
+            val rev = repository.getExternalRevision()
+            val pendingTxIds = repository.getPendingCloudTxIds()
+            val pendingCardIds = repository.getPendingCloudCardIds()
+            val uid = cloudUid ?: repository.loadActiveUid()
+            if (!_cloud.value.isDemo && (rev != lastExternalRevision || pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty())) {
+                lastExternalRevision = rev
+                val reloaded = repository.load(uid).copy(darkMode = repository.loadDarkModePreference())
+                _state.value = reloaded
+                if (isSignedIn && (pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty())) {
+                    val pendingTxSet = pendingTxIds.mapNotNull { it.toLongOrNull() }.toSet()
+                    val newTxs = reloaded.transactions.filter { it.id in pendingTxSet }
+                    newTxs.forEach { tx -> mirrorCloud { cloudRepo.upsertTransaction(tx) } }
+                    val touchedCards = reloaded.creditCards.filter { it.id in pendingCardIds }
+                    touchedCards.forEach { card -> mirrorCloud { cloudRepo.upsertCreditCard(card) } }
+                    syncConfigIfSignedIn(reloaded)
+                    repository.clearPendingCloudTxIds()
+                    repository.clearPendingCloudCardIds()
+                } else if (pendingTxIds.isNotEmpty() || pendingCardIds.isNotEmpty()) {
+                    repository.clearPendingCloudTxIds()
+                    repository.clearPendingCloudCardIds()
+                }
+            }
+            val nextWidgetStatus = WidgetSystemState(
+                notifEnabled = repository.isNotifWidgetEnabled(),
+                lockScreenPublic = repository.isNotifLockScreenPublic(),
+                placedWidgetsCount = MoMoneyWidgetBridge.countPlacedWidgets(ctx),
+                hasPermission = MoMoneyWidgetBridge.hasNotificationPermission(ctx),
+                pinSupported = MoMoneyWidgetBridge.isPinSupported(ctx)
+            )
+            _widgetSystem.value = nextWidgetStatus
+            val currentState = _state.value
+            MoMoneyWidgetBridge.refreshAll(ctx, currentState)
+            if (!_cloud.value.isDemo) {
+                MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(ctx, currentState)
             }
         }
-        refreshWidgetSystemStatus()
-        MoMoneyWidgetBridge.refreshAll(getApplication(), _state.value)
-        MoMoneyAlertNotifier.evaluateAndDispatchSystemAlerts(getApplication(), _state.value)
     }
 
     fun triggerAlertCheckNow() {

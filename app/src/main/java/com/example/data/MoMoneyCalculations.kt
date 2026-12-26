@@ -52,6 +52,29 @@ data class LookAheadPoint(
     val events: List<LookAheadEvent>
 )
 
+data class CategoryMonthDelta(
+    val info: CategoryInfo,
+    val currentSpent: Double,
+    val prevSpent: Double,
+    val deltaAmount: Double,
+    val deltaPct: Int?
+)
+
+data class MonthComparison(
+    val currentYm: String,
+    val prevYm: String,
+    val currentIncome: Double,
+    val prevIncome: Double,
+    val incomeDeltaPct: Int?,
+    val currentExpense: Double,
+    val prevExpense: Double,
+    val expenseDeltaPct: Int?,
+    val currentNet: Double,
+    val prevNet: Double,
+    val netDelta: Double,
+    val topCategoryDeltas: List<CategoryMonthDelta>
+)
+
 data class LookAheadData(
     val points: List<LookAheadPoint>,
     val events: List<LookAheadEvent>,
@@ -416,7 +439,7 @@ object MoMoneyCalculations {
         today: String = todayIso()
     ): Map<String, Double> {
         val map = LinkedHashMap<String, Double>()
-        MoMoneyCategories.BUDGET_KEYS.forEach { map[it] = 0.0 }
+        MoMoneyCategories.expenseKeys(state.customCategories).forEach { map[it] = 0.0 }
         val weekStart = addDaysIso(today, -6)
         state.transactions.forEach { tx ->
             if (tx.amount < 0 && tx.resolvedType() != "transfer" && map.containsKey(tx.cat)) {
@@ -447,6 +470,30 @@ object MoMoneyCalculations {
         return map
     }
 
+    fun pendingRecurringRules(state: MoMoneyState, today: String = todayIso()): List<RecurringRule> {
+        val currentYm = today.take(7)
+        val todayDay = today.drop(8).take(2).toIntOrNull() ?: currentDayOfMonth()
+        return state.recurringRules.filter { rule ->
+            rule.active && rule.lastAppliedMonth != currentYm && rule.dayOfMonth <= todayDay
+        }.sortedBy { it.dayOfMonth }
+    }
+
+    fun accountSplitLabel(state: MoMoneyState, key: String): String? {
+        if (!state.accounts.splitByCurrency || state.userProfile.discreetMode) return null
+        val (pen, usd) = when (key) {
+            "everyday" -> state.accounts.everydayPen to state.accounts.everydayUsd
+            "savings" -> state.accounts.savingsPen to state.accounts.savingsUsd
+            "invested" -> state.accounts.investedPen to state.accounts.investedUsd
+            else -> return null
+        }
+        if (pen <= 0.0 && usd <= 0.0) return null
+        val nf = NumberFormat.getNumberInstance(Locale.US).apply {
+            minimumFractionDigits = 0
+            maximumFractionDigits = 0
+        }
+        return "S/${nf.format(pen)} · $${nf.format(usd)}"
+    }
+
     fun getBudgetStats(
         state: MoMoneyState,
         yearMonth: String = currentYearMonth(),
@@ -457,7 +504,7 @@ object MoMoneyCalculations {
         var totalLimit = 0.0
         var totalSpent = 0.0
 
-        val items = MoMoneyCategories.BUDGET_KEYS.map { key ->
+        val items = MoMoneyCategories.expenseKeys(state.customCategories).map { key ->
             val info = MoMoneyCategories.get(key)
             val limit = state.budgetLimits[key] ?: 0.0
             val spent = spentMap[key] ?: 0.0
@@ -697,6 +744,60 @@ object MoMoneyCalculations {
             netFlow = netFlow,
             savingsRate = savingsRate,
             cushionDays = cushionDays
+        )
+    }
+
+    fun compareMonths(
+        state: MoMoneyState,
+        currentYm: String = currentYearMonth(),
+        prevYm: String = shiftYearMonth(currentYm, -1),
+        today: String = todayIso()
+    ): MonthComparison {
+        val curTxs = state.transactions.filter { it.dateISO.startsWith(currentYm) && it.resolvedType() != "transfer" }
+        val prevTxs = state.transactions.filter { it.dateISO.startsWith(prevYm) && it.resolvedType() != "transfer" }
+
+        val curIncome = curTxs.filter { it.amount > 0 }.sumOf { it.amount }
+        val prevIncome = prevTxs.filter { it.amount > 0 }.sumOf { it.amount }
+
+        val curSpentMap = getSpentByCategory(state, "month", yearMonth = currentYm, today = today)
+        val prevSpentMap = getSpentByCategory(state, "month", yearMonth = prevYm, today = today)
+
+        val curExpense = curSpentMap.values.sum()
+        val prevExpense = prevSpentMap.values.sum()
+
+        fun pctDelta(cur: Double, prev: Double): Int? =
+            if (prev > 0.01) (((cur - prev) / prev) * 100.0).roundToInt() else null
+
+        val catDeltas = MoMoneyCategories.expenseKeys(state.customCategories).map { key ->
+            val curVal = curSpentMap[key] ?: 0.0
+            val prevVal = prevSpentMap[key] ?: 0.0
+            CategoryMonthDelta(
+                info = MoMoneyCategories.get(key),
+                currentSpent = curVal,
+                prevSpent = prevVal,
+                deltaAmount = curVal - prevVal,
+                deltaPct = pctDelta(curVal, prevVal)
+            )
+        }
+            .filter { it.currentSpent > 0.01 || it.prevSpent > 0.01 }
+            .sortedByDescending { max(it.currentSpent, it.prevSpent) }
+            .take(4)
+
+        val curNet = curIncome - curExpense
+        val prevNet = prevIncome - prevExpense
+        return MonthComparison(
+            currentYm = currentYm,
+            prevYm = prevYm,
+            currentIncome = curIncome,
+            prevIncome = prevIncome,
+            incomeDeltaPct = pctDelta(curIncome, prevIncome),
+            currentExpense = curExpense,
+            prevExpense = prevExpense,
+            expenseDeltaPct = pctDelta(curExpense, prevExpense),
+            currentNet = curNet,
+            prevNet = prevNet,
+            netDelta = curNet - prevNet,
+            topCategoryDeltas = catDeltas
         )
     }
 

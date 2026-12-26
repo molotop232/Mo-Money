@@ -68,9 +68,11 @@ service cloud.firestore {
         'userId', 'currency', 'exchangeRate', 'displayName', 'email',
         'everyday', 'savings', 'invested', 'sankeyAhorro', 'sankeyInvested',
         'savingsName', 'investedName', 'customSavingsFunds',
+        'splitByCurrency', 'everydayPen', 'everydayUsd', 'savingsPen', 'savingsUsd', 'investedPen', 'investedUsd',
+        'customCategories', 'recurringRules',
         'budgetLimits', 'worthData',
         'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
-        'debitFrozen', 'schemaVersion', 'userProfile', 'createdAt', 'updatedAt'
+        'debitFrozen', 'debitWallet', 'schemaVersion', 'userProfile', 'createdAt', 'updatedAt'
       ])
       && data.userId == userId
       && (data.currency == 'PEN' || data.currency == 'USD')
@@ -83,15 +85,25 @@ service cloud.firestore {
       && (!('savingsName' in data) || isShortString(data.savingsName, 50))
       && (!('investedName' in data) || isShortString(data.investedName, 50))
       && (!('customSavingsFunds' in data) || (data.customSavingsFunds is list && data.customSavingsFunds.size() <= 20))
+      && (!('splitByCurrency' in data) || data.splitByCurrency is bool)
+      && (!('everydayPen' in data) || (data.everydayPen is number && data.everydayPen >= 0))
+      && (!('everydayUsd' in data) || (data.everydayUsd is number && data.everydayUsd >= 0))
+      && (!('savingsPen' in data) || (data.savingsPen is number && data.savingsPen >= 0))
+      && (!('savingsUsd' in data) || (data.savingsUsd is number && data.savingsUsd >= 0))
+      && (!('investedPen' in data) || (data.investedPen is number && data.investedPen >= 0))
+      && (!('investedUsd' in data) || (data.investedUsd is number && data.investedUsd >= 0))
+      && (!('customCategories' in data) || (data.customCategories is list && data.customCategories.size() <= 30))
+      && (!('recurringRules' in data) || (data.recurringRules is list && data.recurringRules.size() <= 40))
       && data.sankeyAhorro is number && data.sankeyAhorro >= 0
       && data.sankeyInvested is number && data.sankeyInvested >= 0
-      && data.budgetLimits is map && data.budgetLimits.size() <= 16
+      && data.budgetLimits is map && data.budgetLimits.size() <= 30
       && data.worthData is list && data.worthData.size() >= 1 && data.worthData.size() <= 60
       && data.whatIfFlightsMarch is bool
       && data.whatIfTenLessDay is bool
       && data.whatIfStopGym is bool
       && data.whatIfNoStudioWork is bool
       && data.debitFrozen is bool
+      && (!('debitWallet' in data) || data.debitWallet == 'yape' || data.debitWallet == 'plin')
       && (!('schemaVersion' in data) || (data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 999))
       && (!('userProfile' in data) || isValidUserProfile(data.userProfile))
       && isValidTimestamp(data.createdAt)
@@ -218,9 +230,11 @@ service cloud.firestore {
           'currency', 'exchangeRate', 'displayName', 'email',
           'everyday', 'savings', 'invested', 'sankeyAhorro', 'sankeyInvested',
           'savingsName', 'investedName', 'customSavingsFunds',
+          'splitByCurrency', 'everydayPen', 'everydayUsd', 'savingsPen', 'savingsUsd', 'investedPen', 'investedUsd',
+          'customCategories', 'recurringRules',
           'budgetLimits', 'worthData',
           'whatIfFlightsMarch', 'whatIfTenLessDay', 'whatIfStopGym', 'whatIfNoStudioWork',
-          'debitFrozen', 'schemaVersion', 'userProfile', 'updatedAt'
+          'debitFrozen', 'debitWallet', 'schemaVersion', 'userProfile', 'updatedAt'
         ])
         && isValidUserConfig(incoming(), userId);
       allow delete: if isOwner(userId);

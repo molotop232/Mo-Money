@@ -195,7 +195,7 @@ fun ActivityScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
-                MoMoneyCategories.ACTIVITY_FILTER_KEYS.forEach { key ->
+                MoMoneyCategories.activityFilterKeys(state.customCategories).forEach { key ->
                     val cat = MoMoneyCategories.get(key)
                     val active = state.activityCat == key
                     Surface(

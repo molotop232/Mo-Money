@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,7 +53,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -579,10 +583,18 @@ fun SettingsSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Outlined.SystemUpdate, contentDescription = null, tint = InkPrimary, modifier = Modifier.size(18.dp))
+                Image(
+                    painter = painterResource(id = R.drawable.ic_mo_money_fg_crop),
+                    contentDescription = "Icono de Mo Money",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, GlassBorder, RoundedCornerShape(12.dp))
+                )
                 Column {
                     Text(
                         "Versión v${MoMoneyUpdateChecker.currentVersionName()}",
@@ -591,13 +603,14 @@ fun SettingsSheet(
                         color = InkPrimary
                     )
                     Text(
-                        "Build ${MoMoneyUpdateChecker.currentVersionCode()} · Esquema de datos v${MoMoneyStateMigration.CURRENT_SCHEMA_VERSION}",
+                        MoMoneyUpdateChecker.apkDisplayFileName(MoMoneyUpdateChecker.currentVersionName()),
                         fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = InkSecondary
                     )
                     Text(
-                        "Autor: Novoa",
-                        fontSize = 10.5.sp,
+                        "Build ${MoMoneyUpdateChecker.currentVersionCode()} · Esquema v${MoMoneyStateMigration.CURRENT_SCHEMA_VERSION} · Autor: Novoa",
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = InkSecondary,
                         modifier = Modifier.testTag("settings_author_label")

@@ -465,6 +465,7 @@ private fun CompactQuickPopupOverlay(
                     // 4. Single-line horizontal Payment Method chips
                     val methods = buildList<Pair<String, String?>> {
                         add("Yape" to null)
+                        add("Plin" to null)
                         add("Efectivo" to null)
                         add("Débito •• 4821" to null)
                         if (isExpense) {

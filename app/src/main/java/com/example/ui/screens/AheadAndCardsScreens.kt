@@ -364,6 +364,7 @@ fun CardsScreen(
     onTabChange: (String) -> Unit,
     onToggleDebitReveal: () -> Unit,
     onToggleDebitFreeze: () -> Unit,
+    onDebitWalletChange: (String) -> Unit = {},
     onSelectCreditCard: (Int) -> Unit,
     onToggleCreditReveal: () -> Unit,
     onToggleCreditFreeze: () -> Unit,
@@ -435,7 +436,17 @@ fun CardsScreen(
         }
 
         if (!isCredit) {
-            val gradient = Brush.linearGradient(listOf(Color(0xFF1B1B21), Color(0xFF312D3D), Color(0xFF17171A)))
+            val isPlin = state.debitWallet == "plin"
+            val walletName = if (isPlin) "Plin" else "Yape"
+            val walletInitial = if (isPlin) "P" else "Y"
+            val walletPrimary = if (isPlin) Color(0xFF007FC6) else Color(0xFF742284)
+            val walletDot = if (isPlin) Color(0xFF38F2E6) else Color(0xFF00D2B8)
+            val walletAccentText = if (isPlin) Color(0xFF0369A1) else Color(0xFF0F766E)
+            val gradient = if (isPlin) {
+                Brush.linearGradient(listOf(Color(0xFF0F2233), Color(0xFF163A4D), Color(0xFF101720)))
+            } else {
+                Brush.linearGradient(listOf(Color(0xFF1B1B21), Color(0xFF312D3D), Color(0xFF17171A)))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -450,22 +461,26 @@ fun CardsScreen(
                         Column {
                             Text("Mo Débito Diario", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.78f))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF00D2B8)))
-                                Text("Afiliada a Yape", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF00D2B8))
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(walletDot))
+                                Text("Afiliada a $walletName", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = walletDot)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Surface(
+                                onClick = { onDebitWalletChange(if (isPlin) "yape" else "plin") },
                                 shape = CircleShape,
-                                color = Color(0xFF742284)
+                                color = walletPrimary,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("debit_wallet_badge_btn")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(Modifier.size(5.dp).clip(CircleShape).background(Color(0xFF00D2B8)))
-                                    Text("YAPE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(walletDot))
+                                    Text(walletName.uppercase(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                             Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.16f)) {
@@ -488,7 +503,7 @@ fun CardsScreen(
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text("SALDO DISPONIBLE (YAPE & DÉBITO)", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.65f))
+                            Text("SALDO DISPONIBLE (${walletName.uppercase()} & DÉBITO)", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.65f))
                             Text(
                                 MoMoneyCalculations.formatUiMoney(state, state.accounts.everyday, showCents = true),
                                 fontSize = 16.sp,
@@ -526,38 +541,94 @@ fun CardsScreen(
             }
 
             GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF742284)),
-                        contentAlignment = Alignment.Center
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("Y", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(walletPrimary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(walletInitial, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Afiliada a $walletName", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(walletDot.copy(alpha = 0.2f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text("Vinculada", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = walletAccentText)
+                                }
+                            }
+                            Text(
+                                "Esta tarjeta de débito y tu aplicación $walletName comparten el mismo saldo diario. Al pagar por $walletName o POS se descuenta de tu cuenta común en tiempo real.",
+                                fontSize = 11.5.sp,
+                                color = InkSecondary,
+                                lineHeight = 15.sp
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Afiliada a Yape", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = InkPrimary)
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF00D2B8).copy(alpha = 0.2f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text("Vinculada", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CircleShape)
+                            .background(SurfaceChip)
+                            .border(1.dp, GlassBorder, CircleShape)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val yapeSelected = !isPlin
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .background(if (yapeSelected) Color(0xFF742284) else Color.Transparent)
+                                .clickable { onDebitWalletChange("yape") }
+                                .padding(vertical = 8.dp)
+                                .testTag("debit_wallet_yape_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF00D2B8)))
+                                Text(
+                                    "Yape",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (yapeSelected) Color.White else InkSecondary
+                                )
                             }
                         }
-                        Text(
-                            "Esta tarjeta de débito y tu aplicación Yape comparten el mismo saldo diario. Al pagar por Yape o POS se descuenta de tu cuenta común en tiempo real.",
-                            fontSize = 11.5.sp,
-                            color = InkSecondary,
-                            lineHeight = 15.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .background(if (isPlin) Color(0xFF007FC6) else Color.Transparent)
+                                .clickable { onDebitWalletChange("plin") }
+                                .padding(vertical = 8.dp)
+                                .testTag("debit_wallet_plin_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF38F2E6)))
+                                Text(
+                                    "Plin",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPlin) Color.White else InkSecondary
+                                )
+                            }
+                        }
                     }
                 }
             }

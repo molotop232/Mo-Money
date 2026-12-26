@@ -1,8 +1,8 @@
 {
-  "version": "1.2.0",
-  "versionCode": 3,
-  "schemaVersion": 4,
-  "pcCompanionVersion": "1.2.0",
+  "version": "1.4.0",
+  "versionCode": 6,
+  "schemaVersion": 5,
+  "pcCompanionVersion": "1.4.0",
   "buildDate": "2026-12-26",
-  "notes": "Nueva presentación interactiva conociendo al usuario, modo Demo para explorar antes de conectar Google, autoría Novoa bajo la versión y APK identificado como Mo-Money-v1.2.0.apk."
+  "notes": "Monitor de PC actualizado (Plin/Yape, saldos S/ y $, categorías propias y pagos fijos en 1 clic), comparativa mes actual vs mes anterior en Inicio y PC, y Plin integrado con el mismo formato que Yape en toda la app."
 }
