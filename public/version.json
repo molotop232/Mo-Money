@@ -4,6 +4,6 @@
   "schemaVersion": 4,
   "buildDate": "2026-12-26",
   "notes": "Metas editables con retiros/restas e historial reversible, fondos de ahorro personalizados, tarjetas crédito/débito (Yape) y sincronización completa en la nube.",
-  "androidDownloadUrl": "",
+  "androidDownloadUrl": "https://raw.githubusercontent.com/molotop232/Mo-Money/main/public/app-v1.1.0.apk",
   "pcCompanionVersion": "1.1.0"
 }
